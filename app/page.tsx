@@ -1,13 +1,10 @@
 import { connection } from "next/server";
-import { createPool } from "../src/db";
-
-let pool: ReturnType<typeof createPool> | undefined;
+import { getPool } from "../src/db";
 
 // 1단계에서는 수집 현황만 보여준다. 단지 검색은 2~3단계에서 추가한다.
 export default async function Home() {
   await connection();
-  pool ??= createPool();
-  const { rows } = await pool.query<{
+  const { rows } = await getPool().query<{
     sgg_cd: string; deal_ym: string; trade_count: number; cancelled_count: number; collected_at: Date;
   }>("SELECT * FROM collected_months ORDER BY sgg_cd, deal_ym DESC");
 

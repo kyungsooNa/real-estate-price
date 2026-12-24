@@ -1,0 +1,160 @@
+import type pg from "pg";
+import { recentMonths } from "./collector/months";
+
+export interface Deal {
+  dealDate: string;
+  areaM2: number;
+  amountManwon: number;
+  floor: number | null;
+}
+
+export interface Complex {
+  aptSeq: string;
+  name: string;
+  umdName: string;
+  jibun: string | null;
+  roadAddress: string | null;
+  buildYear: number | null;
+}
+
+export interface ComplexSearchResult extends Complex {
+  /** 해제 건을 뺀 가장 최근 거래 */
+  latestDeal: Deal | null;
+}
+
+export interface AreaSummary {
+  areaM2: number;
+  tradeCount: number;
+  latestDeal: Deal | null;
+}
+
+export interface TradeRow extends Deal {
+  aptDong: string | null;
+  dealingType: string | null;
+  isCancelled: boolean;
+  cancelledOn: string | null;
+  registeredOn: string | null;
+}
+
+export interface Trend {
+  areaM2: number;
+  from: string;
+  to: string;
+  points: Deal[];
+  /** 표본이 없으면 medianManwon은 null이다. 화면에는 기간과 tradeCount를 함께 표시한다. */
+  recent: { months: 12; from: string; to: string; tradeCount: number; medianManwon: number | null };
+  /** 조회 기간 중 아직 수집하지 않은 계약월. 비어 있지 않으면 결과가 불완전하다. */
+  missingMonths: string[];
+}
+
+const COMPLEX_COLUMNS = `c.apt_seq AS "aptSeq", c.name, c.umd_nm AS "umdName", c.jibun,
+  c.road_address AS "roadAddress", c.build_year AS "buildYear"`;
+const DEAL_COLUMNS = `deal_date AS "dealDate", area_m2::float8 AS "areaM2", amount_manwon AS "amountManwon", floor`;
+// trades.id는 재수집 때 바뀌므로, 같은 날 거래의 순서는 거래 내용으로 먼저 정한다.
+const NEWEST_FIRST = "deal_date DESC, amount_manwon DESC, floor DESC NULLS LAST, area_m2, id";
+
+/** 공백으로 나눈 모든 단어가 단지명·법정동·주소 어딘가에 있는 단지를 찾는다. */
+export async function searchComplexes(pool: pg.Pool, query: string, limit: number): Promise<ComplexSearchResult[]> {
+  const words = query.trim().split(/\s+/).map(escapeLike);
+  const { rows } = await pool.query<ComplexSearchResult>(
+    `SELECT ${COMPLEX_COLUMNS}, to_jsonb(latest) AS "latestDeal"
+     FROM complexes c
+     LEFT JOIN LATERAL (
+       SELECT ${DEAL_COLUMNS} FROM active_trades t WHERE t.apt_seq = c.apt_seq ORDER BY ${NEWEST_FIRST} LIMIT 1
+     ) latest ON true
+     WHERE concat_ws(' ', c.umd_nm, c.name, replace(c.name, ' ', ''), c.jibun, c.road_address) ILIKE ALL ($1::text[])
+       -- 정정으로 거래가 모두 사라진 단지는 보여줄 내용이 없다
+       AND EXISTS (SELECT 1 FROM trades t WHERE t.apt_seq = c.apt_seq)
+     ORDER BY replace(c.name, ' ', '') ILIKE $2 DESC, c.name, c.umd_nm, c.apt_seq
+     LIMIT $3`,
+    [words.map((w) => `%${w}%`), `${words.join("")}%`, limit],
+  );
+  return rows;
+}
+
+export async function getComplex(pool: pg.Pool, aptSeq: string): Promise<(Complex & { areas: AreaSummary[] }) | null> {
+  const complex = await pool.query<Complex>(`SELECT ${COMPLEX_COLUMNS} FROM complexes c WHERE c.apt_seq = $1`, [aptSeq]);
+  if (!complex.rows[0]) return null;
+  const areas = await pool.query<AreaSummary>(
+    `SELECT a.area_m2::float8 AS "areaM2", a.count AS "tradeCount", to_jsonb(latest) AS "latestDeal"
+     FROM (
+       SELECT area_m2, (count(*) FILTER (WHERE NOT is_cancelled))::int AS count
+       FROM trades WHERE apt_seq = $1 GROUP BY area_m2
+     ) a
+     LEFT JOIN LATERAL (
+       SELECT ${DEAL_COLUMNS} FROM active_trades t
+       WHERE t.apt_seq = $1 AND t.area_m2 = a.area_m2 ORDER BY ${NEWEST_FIRST} LIMIT 1
+     ) latest ON true
+     ORDER BY a.area_m2`,
+    [aptSeq],
+  );
+  return { ...complex.rows[0], areas: areas.rows };
+}
+
+/** 거래 내역. 해제 건도 isCancelled로 표시해 포함한다. */
+export async function listTrades(
+  pool: pg.Pool,
+  aptSeq: string,
+  { area, page, limit }: { area: string | null; page: number; limit: number },
+): Promise<{ totalCount: number; trades: TradeRow[] }> {
+  const where = "apt_seq = $1 AND ($2::numeric IS NULL OR area_m2 = $2)";
+  const [total, trades] = await Promise.all([
+    pool.query<{ count: number }>(`SELECT count(*)::int AS count FROM trades WHERE ${where}`, [aptSeq, area]),
+    pool.query<TradeRow>(
+      `SELECT ${DEAL_COLUMNS}, apt_dong AS "aptDong", dealing_type AS "dealingType", is_cancelled AS "isCancelled",
+              cancelled_on AS "cancelledOn", registered_on AS "registeredOn"
+       FROM trades WHERE ${where} ORDER BY ${NEWEST_FIRST} LIMIT $3 OFFSET $4`,
+      [aptSeq, area, limit, (page - 1) * limit],
+    ),
+  ]);
+  return { totalCount: total.rows[0]!.count, trades: trades.rows };
+}
+
+/** 한 전용면적의 개별 거래점(이번 달 포함 최근 months개월)과 최근 12개월 중위값. 해제 건은 제외한다. */
+export async function getTrend(
+  pool: pg.Pool,
+  aptSeq: string,
+  { area, months, now = new Date() }: { area: string; months: number; now?: Date },
+): Promise<Trend> {
+  const firstDay = (count: number) => {
+    const oldest = recentMonths(count, now).at(-1)!;
+    return `${oldest.slice(0, 4)}-${oldest.slice(4)}-01`;
+  };
+  const to = new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const from = firstDay(months);
+  const recentFrom = firstDay(12);
+
+  const [points, recent, missing] = await Promise.all([
+    pool.query<Deal>(
+      `SELECT ${DEAL_COLUMNS} FROM active_trades
+       WHERE apt_seq = $1 AND area_m2 = $2 AND deal_date BETWEEN $3 AND $4
+       ORDER BY deal_date, amount_manwon, floor, id`,
+      [aptSeq, area, from, to],
+    ),
+    pool.query<{ tradeCount: number; medianManwon: number | null }>(
+      `SELECT count(*)::int AS "tradeCount",
+              round(percentile_cont(0.5) WITHIN GROUP (ORDER BY amount_manwon))::int AS "medianManwon"
+       FROM active_trades WHERE apt_seq = $1 AND area_m2 = $2 AND deal_date BETWEEN $3 AND $4`,
+      [aptSeq, area, recentFrom, to],
+    ),
+    pool.query<{ ym: string }>(
+      `SELECT ym FROM unnest($2::text[]) AS ym
+       WHERE NOT EXISTS (
+         SELECT 1 FROM collected_months m JOIN complexes c USING (sgg_cd) WHERE c.apt_seq = $1 AND m.deal_ym = ym)
+       ORDER BY ym`,
+      [aptSeq, recentMonths(Math.max(months, 12), now)],
+    ),
+  ]);
+  return {
+    areaM2: Number(area),
+    from,
+    to,
+    points: points.rows,
+    recent: { months: 12, from: recentFrom, to, ...recent.rows[0]! },
+    missingMonths: missing.rows.map((r) => r.ym),
+  };
+}
+
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}

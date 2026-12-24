@@ -1,29 +1,18 @@
 import type pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { collectMonths } from "../src/collector/collect";
-import { createPool } from "../src/db";
-import { migrate } from "../src/migrate";
 import type { RawItem } from "../src/molit/parse";
+import { createTestDb } from "./db";
 import { fakeApi, gatewayErrorXml, item } from "./helpers";
 
-const url = process.env.TEST_DATABASE_URL;
-if (!url) throw new Error("TEST_DATABASE_URL이 필요합니다. README를 참고하세요.");
-
-const schema = `test_${process.pid}_${Date.now()}`;
-const admin = createPool(url);
+const db = createTestDb();
 let pool: pg.Pool;
 
 beforeAll(async () => {
-  await admin.query(`CREATE SCHEMA ${schema}`);
-  pool = createPool(url, `-c search_path=${schema}`);
-  await migrate(pool);
+  pool = await db.setup();
 });
 beforeEach(() => pool.query("TRUNCATE trades, complexes, collected_months, collection_runs"));
-afterAll(async () => {
-  await pool?.end();
-  await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
-  await admin.end();
-});
+afterAll(() => db.teardown());
 
 const collect = (
   data: Record<string, RawItem[]>,
@@ -99,7 +88,7 @@ test("이름이 같아도 단지를 구분하고, 과거 월이 최신 단지명
 });
 
 test("동시에 두 수집을 실행할 수 없다", async () => {
-  const other = await admin.connect();
+  const other = await pool.connect();
   try {
     await other.query("SELECT pg_advisory_lock(hashtext('real-estate-price:collect'))");
     await expect(collect({})).rejects.toThrow("다른 수집 작업");
