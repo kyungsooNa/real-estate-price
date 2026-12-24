@@ -1,13 +1,23 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import type { ReactNode } from "react";
+import "./globals.css";
 
-export const metadata: Metadata = { title: "아파트 실거래가" };
+export const metadata: Metadata = {
+  title: { default: "아파트 실거래가", template: "%s | 아파트 실거래가" },
+  description: "국토교통부 실거래가로 보는 아파트 단지별 거래 내역과 가격 추이",
+};
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="ko">
-      <body style={{ fontFamily: "system-ui, sans-serif", maxWidth: 720, margin: "0 auto", padding: 16 }}>
-        {children}
+      <body>
+        <div className="shell">
+          <header className="site-header">
+            <Link href="/">아파트 실거래가</Link>
+          </header>
+          {children}
+        </div>
       </body>
     </html>
   );

@@ -39,7 +39,7 @@ async function main() {
         거래: trades.length,
         단지: new Set(trades.map((t) => t.aptSeq)).size,
         해제: count((t) => t.isCancelled),
-        일련번호없음: count((t) => t.aptSeq.startsWith("no-seq:")),
+        일련번호없음: count((t) => t.aptSeq.startsWith("no-seq-")),
         해석못한해제일: count((t) => !!t.raw.cdealDay && !t.cancelledOn),
         해석못한등기일: count((t) => !!t.raw.rgstDate && !t.registeredOn),
       });

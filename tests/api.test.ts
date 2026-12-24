@@ -7,6 +7,7 @@ import { GET as trend } from "../app/api/complexes/[aptSeq]/trend/route";
 import { replaceMonth } from "../src/collector/store";
 import { getPool } from "../src/db";
 import { parseTrade, type RawItem } from "../src/molit/parse";
+import { getCoverage } from "../src/queries";
 import { createTestDb } from "./db";
 import { item } from "./helpers";
 
@@ -107,6 +108,10 @@ test("추이: 해제 건을 뺀 개별 거래와 최근 12개월 중위값·표�
 
 test("추이: 표본이 없으면 중위값은 null", async () => {
   expect((await get(trend, "area=120")).body).toMatchObject({ points: [], recent: { tradeCount: 0, medianManwon: null } });
+});
+
+test("수집 범위", async () => {
+  expect(await getCoverage(pool)).toMatchObject([{ sggCd: "11680", from: "202306", to: "202406" }]);
 });
 
 test("없는 단지는 404, 잘못된 입력은 400", async () => {

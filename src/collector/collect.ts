@@ -21,9 +21,11 @@ export async function collectMonths(
 
   // 동시에 실행되면 먼저 받은 오래된 응답이 최신 데이터를 덮어쓸 수 있어 한 번에 하나만 실행한다.
   const lock = await pool.connect();
+  let locked = false;
   try {
     const { rows } = await lock.query("SELECT pg_try_advisory_lock(hashtext('real-estate-price:collect')) AS ok");
-    if (!rows[0].ok) throw new Error("다른 수집 작업이 실행 중입니다.");
+    locked = rows[0].ok;
+    if (!locked) throw new Error("다른 수집 작업이 실행 중입니다.");
 
     for (const [index, dealYm] of months.entries()) {
       const startedAt = new Date();
@@ -54,6 +56,9 @@ export async function collectMonths(
     }
     return summary;
   } finally {
-    lock.release(true); // 연결을 닫아 세션 잠금도 함께 해제한다
+    // 연결 종료만으로는 해제 시점이 늦어 바로 이어지는 수집이 거부될 수 있으므로 직접 푼다.
+    // 푸는 데 실패해도 연결을 닫으면 DB가 세션 잠금을 정리한다.
+    if (locked) await lock.query("SELECT pg_advisory_unlock(hashtext('real-estate-price:collect'))").catch(() => {});
+    lock.release(true);
   }
 }

@@ -21,8 +21,11 @@ test("해제 건과 등기일을 해석한다", () => {
   expect(parse({ cdealType: "O", cdealDay: "알 수 없음" })).toMatchObject({ isCancelled: true, cancelledOn: null });
 });
 
-test("일련번호가 없으면 주소 기반 ID를 쓴다", () => {
-  expect(parse({ aptSeq: " " }).aptSeq).toBe("no-seq:11680:가상동:12-3:샘플아파트");
+test("일련번호가 없으면 주소와 이름으로 URL에 안전한 고정 ID를 만든다", () => {
+  const id = parse({ aptSeq: " ", aptNm: "100%/별관" }).aptSeq;
+  expect(id).toMatch(/^no-seq-[0-9a-f]{16}$/);
+  expect(parse({ aptSeq: "", aptNm: "100%/별관", dealAmount: "1" }).aptSeq).toBe(id);
+  expect(parse({ aptSeq: "", aptNm: "100%/별관", jibun: "9" }).aptSeq).not.toBe(id);
 });
 
 test.each([{ dealAmount: "비공개" }, { dealDay: "32" }, { dealMonth: "2" }, { sggCd: "11650" }, { excluUseAr: "" }])(

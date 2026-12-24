@@ -32,3 +32,7 @@ export function areaParam(params: URLSearchParams): string | null {
   }
   return value;
 }
+
+export function isValidSearchQuery(query: string): boolean {
+  return query.length >= 2 && query.length <= 50 && !query.includes("\0");
+}

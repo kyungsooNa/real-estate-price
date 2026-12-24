@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 
 export type RawItem = Record<string, string>;
@@ -83,8 +84,7 @@ export function parseTrade(raw: RawItem, sggCd: string, dealYm: string): Trade {
   const jibun = text(raw.jibun);
 
   return {
-    // 일련번호가 비어 있어도 거래를 버리지 않도록 주소와 이름으로 대체 ID를 만든다.
-    aptSeq: text(raw.aptSeq) ?? `no-seq:${sggCd}:${umdName}:${jibun ?? ""}:${aptName}`,
+    aptSeq: text(raw.aptSeq) ?? fallbackAptSeq(sggCd, umdName, jibun, aptName),
     aptName,
     umdName,
     jibun,
@@ -102,6 +102,11 @@ export function parseTrade(raw: RawItem, sggCd: string, dealYm: string): Trade {
     registeredOn: looseDate(raw.rgstDate),
     raw,
   };
+}
+
+/** 일련번호가 비어 있어도 거래를 버리지 않도록 주소와 이름으로 만드는 ID. URL에 쓰이므로 해시로 만든다. */
+function fallbackAptSeq(...parts: (string | null)[]): string {
+  return `no-seq-${createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 16)}`;
 }
 
 function text(value: string | undefined): string | null {

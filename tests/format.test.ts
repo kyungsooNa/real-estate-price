@@ -1,0 +1,24 @@
+import { expect, test } from "vitest";
+import { monthTicks, niceTicks } from "../src/chart-scale";
+import { formatAmount } from "../src/format";
+
+test.each([[9500, "9,500만원"], [10000, "1억원"], [115000, "11억 5,000만원"], [100050, "10억 50만원"]])(
+  "금액 %i", (value, expected) => expect(formatAmount(value)).toBe(expected),
+);
+
+test.each([[100000, 130000], [115000, 115000], [100000, 100000], [98765, 98766], [1, 1], [50000, 1000000]])(
+  "눈금은 %i~%i을 덮고 간격이 일정하다",
+  (min, max) => {
+    const ticks = niceTicks(min, max);
+    expect(ticks[0]).toBeLessThanOrEqual(min);
+    expect(ticks.at(-1)).toBeGreaterThanOrEqual(max);
+    expect(ticks.length).toBeGreaterThanOrEqual(2);
+    expect(ticks.length).toBeLessThanOrEqual(7);
+    expect(new Set(ticks.slice(1).map((t, i) => t - ticks[i]!)).size).toBe(1);
+  },
+);
+
+test("월 눈금은 너비에 맞춰 간격을 넓힌다", () => {
+  expect(monthTicks("2023-07-01", "2024-06-15", 4)).toEqual(["2023-07-01", "2023-10-01", "2024-01-01", "2024-04-01"]);
+  expect(monthTicks("2021-07-01", "2024-06-15", 4)).toEqual(["2022-01-01", "2023-01-01", "2024-01-01"]);
+});

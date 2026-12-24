@@ -155,6 +155,22 @@ export async function getTrend(
   };
 }
 
+export interface Coverage {
+  sggCd: string;
+  from: string;
+  to: string;
+  collectedAt: Date;
+}
+
+/** 지역별 수집 범위. 화면에서 어느 지역·기간을 찾을 수 있는지 알리는 데 쓴다. */
+export async function getCoverage(pool: pg.Pool): Promise<Coverage[]> {
+  const { rows } = await pool.query<Coverage>(
+    `SELECT sgg_cd AS "sggCd", min(deal_ym) AS "from", max(deal_ym) AS "to", max(collected_at) AS "collectedAt"
+     FROM collected_months GROUP BY sgg_cd ORDER BY sgg_cd`,
+  );
+  return rows;
+}
+
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, "\\$&");
 }

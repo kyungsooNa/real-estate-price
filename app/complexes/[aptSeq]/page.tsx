@@ -1,0 +1,149 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { cache } from "react";
+import { getPool } from "../../../src/db";
+import { formatAmount, formatDate, formatFloor, formatMonth } from "../../../src/format";
+import { getComplex, getTrend, listTrades } from "../../../src/queries";
+import { TradeChart } from "./trade-chart";
+
+const PAGE_SIZE = 20;
+const RANGES = [{ months: 12, label: "1년" }, { months: 36, label: "3년" }];
+
+interface Props {
+  params: Promise<{ aptSeq: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+const load = cache(async (aptSeq: string) => (await getComplex(getPool(), aptSeq)) ?? notFound());
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const complex = await load((await params).aptSeq);
+  return { title: `${complex.name} (${complex.umdName})` };
+}
+
+export default async function ComplexPage({ params, searchParams }: Props) {
+  const complex = await load((await params).aptSeq);
+  const query = await searchParams;
+
+  // 주소의 면적이 없거나 잘못됐으면 거래가 가장 많은 면적을 보여준다.
+  const busiest = complex.areas.toSorted((a, b) => b.tradeCount - a.tradeCount)[0];
+  if (!busiest) notFound();
+  const selected = complex.areas.find((a) => a.areaM2 === Number(query.area)) ?? busiest;
+  const months = RANGES.find((r) => r.months === Number(query.months))?.months ?? 36;
+  const page = /^[1-9]\d{0,4}$/.test(String(query.page)) ? Number(query.page) : 1;
+
+  const area = String(selected.areaM2);
+  const [trend, history] = await Promise.all([
+    getTrend(getPool(), complex.aptSeq, { area, months }),
+    listTrades(getPool(), complex.aptSeq, { area, page, limit: PAGE_SIZE }),
+  ]);
+  const { latestDeal } = selected;
+  const recentStart = trend.recent.from.slice(0, 7).replace("-", "");
+  const medianIncomplete = trend.missingMonths.some((ym) => ym >= recentStart);
+  const pageCount = Math.max(1, Math.ceil(history.totalCount / PAGE_SIZE));
+  const href = (next: Record<string, string | number>) =>
+    `/complexes/${encodeURIComponent(complex.aptSeq)}?${new URLSearchParams({ area, months: String(months), ...next })}`;
+
+  return (
+    <main>
+      <h1>{complex.name}</h1>
+      <p className="muted">
+        {complex.umdName} {complex.jibun}
+        {complex.roadAddress && ` · ${complex.roadAddress}`}
+        {complex.buildYear && ` · ${complex.buildYear}년 건축`}
+      </p>
+
+      <nav className="chips" aria-label="전용면적">
+        {complex.areas.map((a) => (
+          <Link key={a.areaM2} href={href({ area: a.areaM2 })} aria-current={a === selected || undefined} scroll={false}>
+            {a.areaM2}㎡ ({a.tradeCount})
+          </Link>
+        ))}
+      </nav>
+
+      <section className="card stats" aria-label="가격 요약">
+        <div>
+          <p className="muted">최근 실거래 · 전용 {area}㎡</p>
+          {latestDeal ? (
+            <>
+              <p className="hero">{formatAmount(latestDeal.amountManwon)}</p>
+              <p className="muted">
+                {formatDate(latestDeal.dealDate)} 계약 · {formatFloor(latestDeal.floor)}
+              </p>
+            </>
+          ) : (
+            <p className="hero">유효 거래 없음</p>
+          )}
+        </div>
+        <div>
+          <p className="muted">중위값</p>
+          <p className="value">{trend.recent.medianManwon === null ? "–" : formatAmount(trend.recent.medianManwon)}</p>
+          <p className="muted">최근 12개월 · {trend.recent.tradeCount}건</p>
+        </div>
+      </section>
+
+      {trend.missingMonths.length > 0 && (
+        <p className="notice muted">
+          아직 수집하지 않은 계약월이 {trend.missingMonths.length}개월 있어 {medianIncomplete ? "추이와 중위값이" : "추이가"}{" "}
+          불완전할 수 있습니다. (
+          {trend.missingMonths.slice(0, 3).map(formatMonth).join(", ")}
+          {trend.missingMonths.length > 3 && " 등"})
+        </p>
+      )}
+
+      <section className="card">
+        <div className="section-head">
+          <h2>실거래가 추이</h2>
+          <nav className="chips" aria-label="조회 기간">
+            {RANGES.map((r) => (
+              <Link key={r.months} href={href({ months: r.months })} aria-current={r.months === months || undefined} scroll={false}>
+                {r.label}
+              </Link>
+            ))}
+          </nav>
+        </div>
+        <TradeChart key={`${area}-${months}`} trend={trend} />
+      </section>
+
+      <section className="card" id="trades">
+        <h2>거래 내역</h2>
+        <p className="muted">전용 {area}㎡ 전체 {history.totalCount}건 (해제 포함)</p>
+        <table>
+          <thead>
+            <tr><th>계약일</th><th>금액</th><th>층</th><th>거래 유형</th></tr>
+          </thead>
+          <tbody>
+            {history.trades.map((t, i) => (
+              <tr key={i} className={t.isCancelled ? "cancelled" : undefined}>
+                <td>{formatDate(t.dealDate)}</td>
+                <td>
+                  {t.isCancelled ? (
+                    <>
+                      <s>{formatAmount(t.amountManwon)}</s>
+                      <span className="badge">해제{t.cancelledOn && ` ${formatDate(t.cancelledOn)}`}</span>
+                    </>
+                  ) : (
+                    formatAmount(t.amountManwon)
+                  )}
+                </td>
+                <td>{t.floor ?? "–"}</td>
+                <td>{t.dealingType ?? "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {pageCount > 1 && (
+          <nav className="pager" aria-label="거래 내역 페이지">
+            {page > 1 ? <Link href={`${href({ page: Math.min(page - 1, pageCount) })}#trades`}>이전</Link> : <span />}
+            <span className="muted">{page} / {pageCount}</span>
+            {page < pageCount ? <Link href={`${href({ page: page + 1 })}#trades`}>다음</Link> : <span />}
+          </nav>
+        )}
+      </section>
+      <p className="muted" style={{ marginTop: 16 }}>
+        국토교통부 실거래가 공개 자료 기준입니다. 신고 시차와 이후 정정·해제로 내용이 바뀔 수 있습니다.
+      </p>
+    </main>
+  );
+}
