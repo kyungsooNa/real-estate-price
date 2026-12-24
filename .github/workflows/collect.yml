@@ -1,0 +1,55 @@
+name: 실거래가 수집
+
+on:
+  schedule:
+    - cron: "17 19 * * *" # 매일 04:17 KST: 최근 3개월
+    - cron: "37 20 1 * *" # 매월 2일 05:37 KST: 최근 36개월
+  workflow_dispatch:
+    inputs:
+      sgg:
+        description: 시군구 코드
+        default: "11680"
+      months:
+        description: 이번 달 포함 최근 N개월 (최초 적재는 36)
+        default: "3"
+
+permissions:
+  contents: read
+  issues: write
+
+# 진행 중인 수집은 끊지 않고 다음 실행을 기다리게 한다
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    # 예약 수집은 저장소 변수 COLLECT_ENABLED=true로 켠다. 수동 실행은 언제나 가능하다.
+    if: github.event_name == 'workflow_dispatch' || vars.COLLECT_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: DB 스키마 적용
+        run: npm run db:migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - name: 수집
+        run: npm run collect -- --sgg "$SGG" --months "$MONTHS"
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+          SGG: ${{ inputs.sgg || '11680' }}
+          MONTHS: ${{ inputs.months || (github.event.schedule == '37 20 1 * *' && '36' || '3') }}
+      - name: 실패 알림
+        if: failure()
+        run: bash scripts/notify-failure.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

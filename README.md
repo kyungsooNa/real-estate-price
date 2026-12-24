@@ -44,6 +44,10 @@ npm run collect                               # 최근 3개월, 매일
 - "최근 N개월"은 이번 달을 포함한 N개 계약월입니다.
 - `missingMonths`가 비어 있지 않으면 아직 수집하지 않은 달이 있어 추이와 중위값이 불완전합니다.
 
+## 배포
+
+[docs/deploy.md](docs/deploy.md)를 참고하세요.
+
 ## 테스트
 
 ```bash

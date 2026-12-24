@@ -1,11 +1,12 @@
 import type pg from "pg";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { GET as health } from "../app/api/health/route";
 import { GET as search } from "../app/api/complexes/route";
 import { GET as detail } from "../app/api/complexes/[aptSeq]/route";
 import { GET as trades } from "../app/api/complexes/[aptSeq]/trades/route";
 import { GET as trend } from "../app/api/complexes/[aptSeq]/trend/route";
 import { replaceMonth } from "../src/collector/store";
-import { getPool } from "../src/db";
+import { createPool, getPool } from "../src/db";
 import { parseTrade, type RawItem } from "../src/molit/parse";
 import { getCoverage } from "../src/queries";
 import { createTestDb } from "./db";
@@ -112,6 +113,28 @@ test("추이: 표본이 없으면 중위값은 null", async () => {
 
 test("수집 범위", async () => {
   expect(await getCoverage(pool)).toMatchObject([{ sggCd: "11680", from: "202306", to: "202406" }]);
+});
+
+test("상태 확인: 이틀 넘게 수집되지 않았거나 데이터가 없으면 503", async () => {
+  const status = async (age: string) => {
+    await pool.query("UPDATE collected_months SET collected_at = $1::timestamptz - $2::interval", [new Date(), age]);
+    return (await health()).status;
+  };
+  expect(await status("47 hours")).toBe(200);
+  expect(await status("49 hours")).toBe(503);
+  const empty = createTestDb();
+  await empty.setup();
+  const original = getPool();
+  const shared = globalThis as { appPool?: pg.Pool };
+  try {
+    shared.appPool = createPool(empty.url);
+    expect((await health()).status).toBe(503);
+    await shared.appPool.end();
+    expect((await health()).status).toBe(503); // DB를 쓸 수 없음
+  } finally {
+    shared.appPool = original;
+    await empty.teardown();
+  }
 });
 
 test("없는 단지는 404, 잘못된 입력은 400", async () => {
