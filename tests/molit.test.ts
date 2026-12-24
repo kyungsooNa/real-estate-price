@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { recentMonths } from "../src/collector/months";
+import { profileTrades } from "../src/collector/profile";
 import { fetchMonth } from "../src/molit/client";
 import { MolitApiError, parsePage, parseTrade } from "../src/molit/parse";
 import { fakeApi, gatewayErrorXml, item, pageXml } from "./helpers";
@@ -86,4 +87,16 @@ test("인코딩된 키를 이중 인코딩하지 않는다", async () => {
 test("최근 월은 한국 시간 기준이다", () => {
   expect(recentMonths(3, new Date("2025-12-31T15:00:00Z"))).toEqual(["202601", "202512", "202511"]);
   expect(recentMonths(1, new Date("2025-12-31T14:59:59Z"))).toEqual(["202512"]);
+});
+
+test("응답 요약은 예상 밖 형식과 나뉜 면적을 드러낸다", () => {
+  const report = profileTrades([
+    parse(), parse(), parse({ excluUseAr: "84.93" }), parse({ aptSeq: " ", cdealType: "O", cdealDay: "2024/02/10" }),
+  ]);
+  expect(report).toContain("거래 4건, 단지 2곳, 해제 1건");
+  expect(report).toContain("해석 못한 해제일 1건");
+  expect(report).toContain("내용이 완전히 같은 거래 1건");
+  expect(report).toContain("cdealDay 형식: (빈 값) ×3 | 9999/99/99 ×1");
+  expect(report).toContain("샘플아파트: 84.93, 84.97");
+  expect(profileTrades([])).toContain("거래 0건");
 });

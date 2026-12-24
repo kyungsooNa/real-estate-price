@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import { collectMonths } from "../src/collector/collect";
 import { recentMonths } from "../src/collector/months";
+import { profileTrades } from "../src/collector/profile";
 import { createPool } from "../src/db";
 import { fetchMonth } from "../src/molit/client";
 
@@ -34,16 +35,7 @@ async function main() {
   if (values["dry-run"]) {
     for (const month of months) {
       const trades = await fetchMonth(values.sgg, month, { serviceKey });
-      const count = (test: (t: (typeof trades)[number]) => boolean) => trades.filter(test).length;
-      console.log(month, {
-        거래: trades.length,
-        단지: new Set(trades.map((t) => t.aptSeq)).size,
-        해제: count((t) => t.isCancelled),
-        일련번호없음: count((t) => t.aptSeq.startsWith("no-seq-")),
-        해석못한해제일: count((t) => !!t.raw.cdealDay && !t.cancelledOn),
-        해석못한등기일: count((t) => !!t.raw.rgstDate && !t.registeredOn),
-      });
-      if (trades[0]) console.log("첫 거래 원문:", trades[0].raw);
+      console.log(`[${values.sgg} ${month}] 응답 검증 통과\n${profileTrades(trades)}`);
     }
     return;
   }
