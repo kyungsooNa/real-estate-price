@@ -72,6 +72,7 @@ p { margin: 0; }
 .notice { border-left: 3px solid var(--text-2); padding-left: 12px; margin-top: 16px; }
 .chart { position: relative; margin-top: 12px; }
 .chart svg { display: block; width: 100%; touch-action: pan-y; }
+.chart svg:focus:not(:focus-visible) { outline: none; }
 .chart text { fill: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
 .tooltip {
   position: absolute; pointer-events: none; width: max-content; max-width: 200px; padding: 8px 10px;
