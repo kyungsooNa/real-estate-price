@@ -1,0 +1,90 @@
+import type pg from "pg";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { replaceMonth } from "../src/collector/store";
+import { AREA_BANDS, parseFind } from "../src/find";
+import { parseTrade, type RawItem } from "../src/molit/parse";
+import { findTrades, listNeighborhoods, type TradeFilter } from "../src/queries";
+import { createTestDb } from "./db";
+import { item } from "./helpers";
+
+const db = createTestDb();
+let pool: pg.Pool;
+const now = new Date("2024-06-14T16:00:00Z"); // 한국 시간 2024-06-15
+
+const save = (ym: string, items: RawItem[]) =>
+  replaceMonth(pool, "11680", ym, items.map((i) =>
+    parseTrade(item({ dealYear: ym.slice(0, 4), dealMonth: String(Number(ym.slice(4))), ...i }), "11680", ym)));
+
+const find = async (filter: Partial<TradeFilter> = {}, page = 1, limit = 10) => {
+  const { results, ...rest } = await findTrades(pool, {
+    sggCd: null, umdName: null, minArea: 80, maxArea: 90, minAmount: null, maxAmount: 150_000, months: 3, sort: "recent", ...filter,
+  }, { page, limit, now });
+  return { ...rest, results, ids: results.map((r) => `${r.aptSeq}:${r.areaM2}`) };
+};
+
+beforeAll(async () => {
+  pool = await db.setup();
+  await save("202403", [{ aptSeq: "OLD", dealAmount: "100,000" }]); // 최근 3개월(4~6월) 밖
+  await save("202404", [
+    { aptSeq: "UP", dealDay: "3", dealAmount: "140,000" },
+    { aptSeq: "UP", dealDay: "4", dealAmount: "150,000" },
+    { aptSeq: "CHEAP", dealAmount: "90,000", umdNm: "다른동" },
+    { aptSeq: "CANCELLED", dealAmount: "90,000", cdealType: "O" },
+    { aptSeq: "EDGE", dealAmount: "90,000", excluUseAr: "90" },
+  ]);
+  await save("202406", [
+    { aptSeq: "UP", dealAmount: "180,000" },
+    { aptSeq: "IN", dealAmount: "149,000" },
+    { aptSeq: "IN", dealAmount: "120,000", excluUseAr: "80" },
+    { aptSeq: "OVER", dealAmount: "150,001" },
+  ]);
+});
+afterAll(() => db.teardown());
+
+test("기간·면적·예산에 맞는 거래를 단지와 면적별로 찾고 해제 건은 뺀다", async () => {
+  const { ids, totalCount } = await find();
+  expect(ids).toEqual(["IN:80", "IN:84.97", "CHEAP:84.97", "UP:84.97"]);
+  expect(totalCount).toBe(4);
+});
+
+test("이후 예산을 벗어난 거래가 있으면 최근 거래로 함께 알려준다", async () => {
+  const up = (await find()).results.find((r) => r.aptSeq === "UP")!;
+  expect(up).toMatchObject({
+    deal: { dealDate: "2024-04-04", amountManwon: 150000, areaM2: 84.97, floor: 7 }, matchedCount: 2,
+    latestDeal: { dealDate: "2024-06-05", amountManwon: 180000 }, tradeCount: 3,
+  });
+});
+
+test("지역, 최저 금액, 정렬, 기간, 페이지", async () => {
+  expect((await find({ umdName: "다른동" })).ids).toEqual(["CHEAP:84.97"]);
+  expect((await find({ sggCd: "11650" })).ids).toEqual([]);
+  expect((await find({ minAmount: 130_000 })).ids.sort()).toEqual(["IN:84.97", "UP:84.97"]);
+  expect((await find({ sort: "price" })).ids).toEqual(["CHEAP:84.97", "IN:80", "IN:84.97", "UP:84.97"]);
+  expect((await find({ months: 6 })).ids).toContain("OLD:84.97");
+  expect(await find({ sort: "price" }, 2, 3)).toMatchObject({ ids: ["UP:84.97"], totalCount: 4 });
+});
+
+test("수집하지 않은 달과 법정동 목록", async () => {
+  expect((await find()).missingMonths).toEqual(["202405"]);
+  expect((await listNeighborhoods(pool)).map((n) => n.umdName).sort()).toEqual(["가상동", "다른동"]);
+});
+
+test("조건 읽기", () => {
+  expect(parseFind({})).toMatchObject({ submitted: false, form: { area: "84", months: "12" } });
+  expect(parseFind({ region: "11680:대치동", area: "84", min: "", max: "12.55", months: "6" }).filter).toEqual({
+    sggCd: "11680", umdName: "대치동", minArea: 80, maxArea: 90, minAmount: null, maxAmount: 125500, months: 6, sort: "recent",
+  });
+  expect(parseFind({ area: "", max: "15" }).filter).toMatchObject({ minArea: null, maxArea: null });
+});
+
+test.each([{ max: "abc" }, { max: "-1" }, { max: "1e2" }, { min: "16", max: "15" }, { area: "x" }, { months: "7" }, { region: "강남" }, { max: "1", sort: "x" }])(
+  "잘못된 조건 %o", (params) => {
+    const result = parseFind(params);
+    expect(result.error).toBeTruthy();
+    expect(result.filter).toBeUndefined();
+  },
+);
+
+test("면적 구간은 빈틈없이 이어진다", () => {
+  AREA_BANDS.slice(1).forEach((band, i) => expect(band.min).toBe(AREA_BANDS[i]!.max));
+});

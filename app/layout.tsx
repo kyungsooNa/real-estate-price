@@ -15,7 +15,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <div className="shell">
           <header className="site-header">
             <Link href="/">아파트 실거래가</Link>
-            <nav><Link href="/compare">단지 비교</Link></nav>
+            <nav>
+              <Link href="/find">조건 검색</Link>
+              <Link href="/compare">단지 비교</Link>
+            </nav>
           </header>
           {children}
         </div>

@@ -116,13 +116,8 @@ export async function getTrend(
   aptSeq: string,
   { area, months, now = new Date() }: { area: string; months: number; now?: Date },
 ): Promise<Trend> {
-  const firstDay = (count: number) => {
-    const oldest = recentMonths(count, now).at(-1)!;
-    return `${oldest.slice(0, 4)}-${oldest.slice(4)}-01`;
-  };
-  const to = new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const from = firstDay(months);
-  const recentFrom = firstDay(12);
+  const { from, to } = periodOf(months, now);
+  const recentFrom = periodOf(12, now).from;
 
   const [points, recent, missing] = await Promise.all([
     pool.query<Deal>(
@@ -155,6 +150,90 @@ export async function getTrend(
   };
 }
 
+export interface TradeFilter {
+  sggCd: string | null;
+  umdName: string | null;
+  /** 전용면적 구간: minArea 이상, maxArea 미만 */
+  minArea: number | null;
+  maxArea: number | null;
+  /** 금액 구간(만원): 양 끝 포함 */
+  minAmount: number | null;
+  maxAmount: number | null;
+  months: number;
+  sort: "recent" | "price";
+}
+
+export interface FoundArea extends Complex {
+  areaM2: number;
+  /** 조건에 맞는 가장 최근 거래 */
+  deal: Deal;
+  matchedCount: number;
+  /** 금액과 관계없이 기간 안의 가장 최근 거래. deal보다 최신이면 지금은 예산을 벗어났을 수 있다. */
+  latestDeal: Deal;
+  tradeCount: number;
+}
+
+/** 조건에 맞는 거래가 있었던 단지를 전용면적별로 찾는다. 해제 건은 제외한다. */
+export async function findTrades(
+  pool: pg.Pool,
+  filter: TradeFilter,
+  { page, limit, now = new Date() }: { page: number; limit: number; now?: Date },
+): Promise<{ totalCount: number; results: FoundArea[]; missingMonths: string[] }> {
+  const { from, to } = periodOf(filter.months, now);
+  const order = filter.sort === "price" ? "m.amount_manwon, m.deal_date DESC" : "m.deal_date DESC, m.amount_manwon";
+  const deal = (alias: string) => `jsonb_build_object('dealDate', ${alias}.deal_date, 'areaM2', ${alias}.area_m2::float8,
+    'amountManwon', ${alias}.amount_manwon, 'floor', ${alias}.floor)`;
+
+  const [found, missing] = await Promise.all([
+    pool.query<FoundArea & { totalCount: number }>(
+      `WITH period AS (
+         SELECT t.id, t.apt_seq, t.area_m2, t.deal_date, t.amount_manwon, t.floor
+         FROM active_trades t JOIN complexes c USING (apt_seq)
+         WHERE t.deal_date BETWEEN $1 AND $2
+           AND ($3::text IS NULL OR c.sgg_cd = $3) AND ($4::text IS NULL OR c.umd_nm = $4)
+           AND ($5::numeric IS NULL OR t.area_m2 >= $5) AND ($6::numeric IS NULL OR t.area_m2 < $6)
+       ), latest AS (
+         SELECT DISTINCT ON (apt_seq, area_m2) *, count(*) OVER (PARTITION BY apt_seq, area_m2) AS total
+         FROM period ORDER BY apt_seq, area_m2, ${NEWEST_FIRST}
+       ), matched AS (
+         SELECT DISTINCT ON (apt_seq, area_m2) *, count(*) OVER (PARTITION BY apt_seq, area_m2) AS total
+         FROM period
+         WHERE ($7::int IS NULL OR amount_manwon >= $7) AND ($8::int IS NULL OR amount_manwon <= $8)
+         ORDER BY apt_seq, area_m2, ${NEWEST_FIRST}
+       )
+       SELECT ${COMPLEX_COLUMNS}, m.area_m2::float8 AS "areaM2", ${deal("m")} AS deal, m.total::int AS "matchedCount",
+              ${deal("l")} AS "latestDeal", l.total::int AS "tradeCount", (count(*) OVER ())::int AS "totalCount"
+       FROM matched m JOIN latest l USING (apt_seq, area_m2) JOIN complexes c USING (apt_seq)
+       ORDER BY ${order}, c.name, c.apt_seq, m.area_m2
+       LIMIT $9 OFFSET $10`,
+      [from, to, filter.sggCd, filter.umdName, filter.minArea, filter.maxArea, filter.minAmount, filter.maxAmount,
+        limit, (page - 1) * limit],
+    ),
+    pool.query<{ ym: string }>(
+      `SELECT DISTINCT ym
+       FROM unnest($1::text[]) AS ym
+       CROSS JOIN (SELECT DISTINCT sgg_cd FROM collected_months WHERE $2::text IS NULL OR sgg_cd = $2) s
+       WHERE NOT EXISTS (SELECT 1 FROM collected_months m WHERE m.sgg_cd = s.sgg_cd AND m.deal_ym = ym)
+       ORDER BY ym`,
+      [recentMonths(filter.months, now), filter.sggCd],
+    ),
+  ]);
+  return {
+    totalCount: found.rows[0]?.totalCount ?? 0,
+    results: found.rows.map(({ totalCount: _, ...row }) => row),
+    missingMonths: missing.rows.map((r) => r.ym),
+  };
+}
+
+/** 거래가 있는 법정동 목록 */
+export async function listNeighborhoods(pool: pg.Pool): Promise<{ sggCd: string; umdName: string }[]> {
+  const { rows } = await pool.query<{ sggCd: string; umdName: string }>(
+    `SELECT DISTINCT sgg_cd AS "sggCd", umd_nm AS "umdName" FROM complexes c
+     WHERE EXISTS (SELECT 1 FROM trades t WHERE t.apt_seq = c.apt_seq) ORDER BY 1, 2`,
+  );
+  return rows;
+}
+
 export interface Coverage {
   sggCd: string;
   from: string;
@@ -169,6 +248,15 @@ export async function getCoverage(pool: pg.Pool): Promise<Coverage[]> {
      FROM collected_months GROUP BY sgg_cd ORDER BY sgg_cd`,
   );
   return rows;
+}
+
+/** 이번 달을 포함한 최근 months개 계약월의 첫날부터 오늘(한국 시간)까지 */
+function periodOf(months: number, now: Date): { from: string; to: string } {
+  const oldest = recentMonths(months, now).at(-1)!;
+  return {
+    from: `${oldest.slice(0, 4)}-${oldest.slice(4)}-01`,
+    to: new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10),
+  };
 }
 
 function escapeLike(value: string): string {

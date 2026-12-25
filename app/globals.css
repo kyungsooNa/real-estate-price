@@ -40,6 +40,7 @@ p { margin: 0; }
 .shell { max-width: 760px; margin: 0 auto; padding: 0 16px 48px; }
 .site-header { display: flex; justify-content: space-between; align-items: center; padding: 16px 0 24px; }
 .site-header a { color: inherit; text-decoration: none; font-weight: 700; padding: 8px 0; }
+.site-header nav { display: flex; gap: 16px; }
 .site-header nav a { font-weight: 500; }
 .muted { color: var(--text-2); font-size: 0.875rem; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 16px; }
@@ -52,6 +53,17 @@ p { margin: 0; }
   height: 48px; padding: 0 20px; font: inherit; font-weight: 600; cursor: pointer;
   background: var(--accent); color: var(--accent-text); border: 0; border-radius: 10px;
 }
+.filters { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.filters label { display: block; min-width: 0; font-size: 0.8125rem; color: var(--text-2); }
+.filters input, .filters select {
+  display: block; width: 100%; height: 44px; margin-top: 4px; padding: 0 10px; font: inherit; font-size: 1rem; color: var(--text);
+  background: var(--surface); border: 1px solid var(--text-2); border-radius: 8px;
+}
+.filters button {
+  grid-column: 1 / -1; height: 48px; font: inherit; font-weight: 600; cursor: pointer;
+  background: var(--accent); color: var(--accent-text); border: 0; border-radius: 10px;
+}
+.results .changed { display: block; margin-top: 2px; font-size: 0.875rem; }
 .results { list-style: none; margin: 16px 0 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .results li + li { border-top: 1px solid var(--line); }
 .results a, .results .row { display: flex; justify-content: space-between; gap: 16px; padding: 14px 16px; color: inherit; text-decoration: none; }
