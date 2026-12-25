@@ -13,3 +13,17 @@ export const formatDate = (date: string) => date.replaceAll("-", ".");
 export const formatMonth = (ym: string) => `${ym.slice(0, 4)}.${ym.slice(4)}`;
 
 export const formatFloor = (floor: number | null) => (floor === null ? "층 정보 없음" : `${floor}층`);
+
+/** 계약일이 한국 시간 오늘로부터 얼마나 지났는지: '오늘', '12일 전', '10개월 전', '1년 2개월 전' */
+export function formatElapsed(date: string, now = new Date()): string {
+  const today = new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const [y1, m1, d1] = date.split("-").map(Number) as [number, number, number];
+  const [y2, m2, d2] = today.split("-").map(Number) as [number, number, number];
+  const months = (y2 - y1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0);
+  if (months < 1) {
+    const days = Math.round((Date.parse(today) - Date.parse(date)) / 86_400_000);
+    return days <= 0 ? "오늘" : `${days}일 전`;
+  }
+  const [years, rest] = [Math.floor(months / 12), months % 12];
+  return `${[years && `${years}년`, rest && `${rest}개월`].filter(Boolean).join(" ")} 전`;
+}

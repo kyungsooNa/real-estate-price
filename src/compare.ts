@@ -1,0 +1,55 @@
+import type { AreaSummary, Deal } from "./queries";
+
+export const MAX_COMPARE = 3;
+/** 최근 거래일이 이보다 벌어지면 가격 차이에 시세 변동이 섞였을 수 있다고 알린다. */
+const DATE_GAP_DAYS = 90;
+/** 전용면적이 이보다 다르면 같은 평형으로 보기 어렵다고 알린다. */
+const AREA_GAP_M2 = 5;
+
+export interface CompareItem {
+  aptSeq: string;
+  area: number | null;
+}
+
+/** 주소의 item=단지일련번호:전용면적 목록을 읽는다. 잘못된 값과 중복은 버린다. */
+export function parseItems(value: string | string[] | undefined): CompareItem[] {
+  const items = new Map<string, CompareItem>();
+  for (const text of value === undefined ? [] : [value].flat()) {
+    const match = text.match(/^([\w-]{1,40})(?::(\d{1,6}(?:\.\d{1,4})?))?$/);
+    if (match) items.set(text, { aptSeq: match[1]!, area: match[2] ? Number(match[2]) : null });
+  }
+  return [...items.values()].slice(0, MAX_COMPARE);
+}
+
+export function compareHref(items: CompareItem[], extra: Record<string, string> = {}): string {
+  const params = new URLSearchParams(extra);
+  for (const { aptSeq, area } of items) params.append("item", area === null ? aptSeq : `${aptSeq}:${area}`);
+  return `/compare?${params}`;
+}
+
+/** 원하는 면적이 있으면 그 면적, 없으면 유효 거래가 있는 가장 비슷한 면적, 기준이 없으면 거래가 가장 많은 면적. */
+export function pickArea(areas: AreaSummary[], target: number | null): AreaSummary | undefined {
+  const exact = areas.find((a) => a.areaM2 === target);
+  if (exact) return exact;
+  const traded = areas.filter((a) => a.tradeCount > 0);
+  const candidates = traded.length > 0 ? traded : areas;
+  const distance = (a: AreaSummary) => (target === null ? 0 : Math.abs(a.areaM2 - target));
+  return candidates.toSorted((a, b) => distance(a) - distance(b) || b.tradeCount - a.tradeCount)[0];
+}
+
+/** 가격만 보고 판단하면 안 되는 이유를 알려준다. */
+export function compareCautions(entries: { areaM2: number; latestDeal: Deal | null }[]): string[] {
+  const cautions: string[] = [];
+  const times = entries.flatMap((e) => (e.latestDeal ? [Date.parse(e.latestDeal.dealDate)] : []));
+  const gapDays = (Math.max(...times) - Math.min(...times)) / 86_400_000;
+  if (times.length > 1 && gapDays >= DATE_GAP_DAYS) {
+    cautions.push(
+      `최근 거래일이 약 ${Math.round(gapDays / 30.4)}개월 차이 납니다. 가격 차이에 그동안의 시세 변동이 섞여 있을 수 있습니다.`,
+    );
+  }
+  const areas = entries.map((e) => e.areaM2);
+  if (entries.length > 1 && Math.max(...areas) - Math.min(...areas) > AREA_GAP_M2) {
+    cautions.push("전용면적이 서로 달라 금액을 그대로 비교하기 어렵습니다.");
+  }
+  return cautions;
+}

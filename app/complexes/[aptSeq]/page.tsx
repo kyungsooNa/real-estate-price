@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { compareHref, pickArea } from "../../../src/compare";
 import { getPool } from "../../../src/db";
 import { formatAmount, formatDate, formatFloor, formatMonth } from "../../../src/format";
 import { getComplex, getTrend, listTrades } from "../../../src/queries";
@@ -26,10 +27,10 @@ export default async function ComplexPage({ params, searchParams }: Props) {
   const complex = await load((await params).aptSeq);
   const query = await searchParams;
 
-  // 주소의 면적이 없거나 잘못됐으면 거래가 가장 많은 면적을 보여준다.
-  const busiest = complex.areas.toSorted((a, b) => b.tradeCount - a.tradeCount)[0];
-  if (!busiest) notFound();
-  const selected = complex.areas.find((a) => a.areaM2 === Number(query.area)) ?? busiest;
+  const requestedArea = Number(query.area);
+  const selected =
+    complex.areas.find((a) => a.areaM2 === requestedArea) ?? pickArea(complex.areas, null); // 없거나 잘못된 면적
+  if (!selected) notFound();
   const months = RANGES.find((r) => r.months === Number(query.months))?.months ?? 36;
   const page = /^[1-9]\d{0,4}$/.test(String(query.page)) ? Number(query.page) : 1;
 
@@ -82,6 +83,10 @@ export default async function ComplexPage({ params, searchParams }: Props) {
           <p className="muted">최근 12개월 · {trend.recent.tradeCount}건</p>
         </div>
       </section>
+
+      <p style={{ marginTop: 12 }}>
+        <Link href={compareHref([{ aptSeq: complex.aptSeq, area: selected.areaM2 }])}>다른 단지와 비교하기</Link>
+      </p>
 
       {trend.missingMonths.length > 0 && (
         <p className="notice muted">
