@@ -234,6 +234,50 @@ export async function listNeighborhoods(pool: pg.Pool): Promise<{ sggCd: string;
   return rows;
 }
 
+export interface WatchEvent {
+  id: number;
+  type: "new" | "cancelled" | "removed";
+  dealDate: string;
+  amountManwon: number;
+  floor: number | null;
+}
+
+export interface WatchUpdate extends Complex {
+  areaM2: number;
+  latestDeal: Deal | null;
+  /** 최신순 */
+  events: WatchEvent[];
+}
+
+const MAX_EVENTS = 50;
+
+/** 지금까지 기록된 마지막 변경의 id. 이 값까지 확인한 것으로 저장하면 이후 변경만 새 소식이 된다. */
+export async function getEventCursor(pool: pg.Pool): Promise<number> {
+  const { rows } = await pool.query<{ cursor: number }>(`SELECT coalesce(max(id), 0)::float8 AS cursor FROM trade_events`);
+  return rows[0]!.cursor;
+}
+
+export async function getWatchUpdates(pool: pg.Pool, items: { aptSeq: string; area: number }[]): Promise<WatchUpdate[]> {
+  const { rows } = await pool.query<WatchUpdate>(
+    `SELECT ${COMPLEX_COLUMNS}, w.area::float8 AS "areaM2", to_jsonb(latest) AS "latestDeal", e.events
+     FROM jsonb_to_recordset($1::jsonb) AS w("aptSeq" text, area numeric)
+     JOIN complexes c ON c.apt_seq = w."aptSeq"
+     LEFT JOIN LATERAL (
+       SELECT ${DEAL_COLUMNS} FROM active_trades t
+       WHERE t.apt_seq = c.apt_seq AND t.area_m2 = w.area ORDER BY ${NEWEST_FIRST} LIMIT 1
+     ) latest ON true
+     CROSS JOIN LATERAL (
+       SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id DESC), '[]') AS events
+       FROM (
+         SELECT id, type, deal_date AS "dealDate", amount_manwon AS "amountManwon", floor
+         FROM trade_events WHERE apt_seq = c.apt_seq AND area_m2 = w.area ORDER BY id DESC LIMIT ${MAX_EVENTS}
+       ) x
+     ) e`,
+    [JSON.stringify(items)],
+  );
+  return rows;
+}
+
 export interface Coverage {
   sggCd: string;
   from: string;

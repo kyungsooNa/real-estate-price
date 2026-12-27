@@ -5,7 +5,8 @@ import { cache } from "react";
 import { compareHref, pickArea } from "../../../src/compare";
 import { getPool } from "../../../src/db";
 import { formatAmount, formatDate, formatFloor, formatMonth } from "../../../src/format";
-import { getComplex, getTrend, listTrades } from "../../../src/queries";
+import { getComplex, getEventCursor, getTrend, listTrades } from "../../../src/queries";
+import { WatchButton } from "../../watch/watch-button";
 import { TradeChart } from "./trade-chart";
 
 const PAGE_SIZE = 20;
@@ -35,6 +36,8 @@ export default async function ComplexPage({ params, searchParams }: Props) {
   const page = /^[1-9]\d{0,4}$/.test(String(query.page)) ? Number(query.page) : 1;
 
   const area = String(selected.areaM2);
+  // 거래보다 먼저 읽어야 그 사이의 변경을 이미 본 것으로 치지 않는다.
+  const cursor = await getEventCursor(getPool());
   const [trend, history] = await Promise.all([
     getTrend(getPool(), complex.aptSeq, { area, months }),
     listTrades(getPool(), complex.aptSeq, { area, page, limit: PAGE_SIZE }),
@@ -84,7 +87,8 @@ export default async function ComplexPage({ params, searchParams }: Props) {
         </div>
       </section>
 
-      <p style={{ marginTop: 12 }}>
+      <p className="actions">
+        <WatchButton key={`${complex.aptSeq}:${area}`} aptSeq={complex.aptSeq} area={selected.areaM2} cursor={cursor} />
         <Link href={compareHref([{ aptSeq: complex.aptSeq, area: selected.areaM2 }])}>다른 단지와 비교하기</Link>
       </p>
 

@@ -12,13 +12,13 @@ export interface CompareItem {
 }
 
 /** 주소의 item=단지일련번호:전용면적 목록을 읽는다. 잘못된 값과 중복은 버린다. */
-export function parseItems(value: string | string[] | undefined): CompareItem[] {
+export function parseItems(value: string | string[] | undefined, max = MAX_COMPARE): CompareItem[] {
   const items = new Map<string, CompareItem>();
   for (const text of value === undefined ? [] : [value].flat()) {
     const match = text.match(/^([\w-]{1,40})(?::(\d{1,6}(?:\.\d{1,4})?))?$/);
     if (match) items.set(text, { aptSeq: match[1]!, area: match[2] ? Number(match[2]) : null });
   }
-  return [...items.values()].slice(0, MAX_COMPARE);
+  return [...items.values()].slice(0, max);
 }
 
 export function compareHref(items: CompareItem[], extra: Record<string, string> = {}): string {

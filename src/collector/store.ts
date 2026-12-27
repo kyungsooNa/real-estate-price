@@ -1,10 +1,13 @@
 import type pg from "pg";
 import type { Trade } from "../molit/parse";
+import { diffTrades, type TradeSnapshot } from "./diff";
 
 export interface ReplaceResult {
   previousCount: number | null;
   count: number;
   cancelled: number;
+  /** 이전 수집과 달라져 기록한 변경 수 */
+  events: number;
 }
 
 /** 한 구·한 달의 거래를 트랜잭션 하나로 통째로 교체한다. 실패하면 기존 데이터가 그대로 남는다. */
@@ -26,6 +29,19 @@ export async function replaceMonth(
     if (previousCount && trades.length === 0 && !allowEmpty) {
       throw new Error(`기존 ${previousCount}건이 있는데 0건이 응답되어 교체하지 않았습니다. 실제로 0건이면 --allow-empty를 쓰세요.`);
     }
+
+    // 처음 수집하는 과거 달은 새 소식이 아니다. 이미 수집한 달보다 뒤의 달(월이 바뀐 직후)만 처음부터 새 거래로 본다.
+    const { rows: [tracking] } = await client.query<{ tracked: boolean }>(
+      `SELECT $3::boolean OR coalesce(max(deal_ym) < $2, false) AS tracked FROM collected_months WHERE sgg_cd = $1`,
+      [sggCd, dealYm, previousCount !== null],
+    );
+    const before = await client.query<TradeSnapshot>(
+      `SELECT apt_seq AS "aptSeq", deal_date AS "dealDate", area_m2 AS "areaM2", amount_manwon AS "amountManwon",
+              floor, is_cancelled AS "isCancelled"
+       FROM trades WHERE sgg_cd = $1 AND deal_ym = $2`,
+      [sggCd, dealYm],
+    );
+    const events = tracking!.tracked ? diffTrades(before.rows, trades) : [];
 
     const cancelled = trades.filter((t) => t.isCancelled).length;
     await client.query(
@@ -62,8 +78,15 @@ export async function replaceMonth(
          "dealingType" text, "isCancelled" boolean, "cancelledOn" date, "registeredOn" date, raw jsonb)`,
       [JSON.stringify(trades), sggCd, dealYm],
     );
+    await client.query(
+      `INSERT INTO trade_events (apt_seq, area_m2, type, deal_date, amount_manwon, floor)
+       SELECT "aptSeq", "areaM2", type, "dealDate", "amountManwon", floor
+       FROM jsonb_to_recordset($1::jsonb) AS t(
+         "aptSeq" text, "areaM2" numeric, type text, "dealDate" date, "amountManwon" integer, floor integer)`,
+      [JSON.stringify(events)],
+    );
     await client.query("COMMIT");
-    return { previousCount, count: trades.length, cancelled };
+    return { previousCount, count: trades.length, cancelled, events: events.length };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

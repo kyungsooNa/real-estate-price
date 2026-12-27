@@ -38,7 +38,7 @@ export async function collectMonths(
           [sggCd, dealYm, result.previousCount, result.count, startedAt],
         );
         summary.succeeded.push(dealYm);
-        log(`${dealYm} 성공: ${result.previousCount ?? "없음"} → ${result.count}건 (해제 ${result.cancelled}건)`);
+        log(`${dealYm} 성공: ${result.previousCount ?? "없음"} → ${result.count}건 (해제 ${result.cancelled}건, 변경 ${result.events}건)`);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         summary.failed.push(dealYm);

@@ -18,6 +18,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <nav>
               <Link href="/find">조건 검색</Link>
               <Link href="/compare">단지 비교</Link>
+              <Link href="/watch">관심 단지</Link>
             </nav>
           </header>
           {children}

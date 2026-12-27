@@ -11,7 +11,7 @@ let pool: pg.Pool;
 beforeAll(async () => {
   pool = await db.setup();
 });
-beforeEach(() => pool.query("TRUNCATE trades, complexes, collected_months, collection_runs"));
+beforeEach(() => pool.query("TRUNCATE trade_events, trades, complexes, collected_months, collection_runs"));
 afterAll(() => db.teardown());
 
 const collect = (
@@ -95,4 +95,29 @@ test("동시에 두 수집을 실행할 수 없다", async () => {
   } finally {
     other.release(true);
   }
+});
+
+test("재수집에서 발견한 변경만 기록하고, 최초 적재는 기록하지 않는다", async () => {
+  const events = async () =>
+    (await pool.query("SELECT type, amount_manwon AS amount FROM trade_events ORDER BY id")).rows.map((e) => `${e.type}:${e.amount}`);
+  const feb = (o: RawItem = {}) => item({ dealMonth: "2", ...o });
+
+  await collect({ "202402": [feb({ dealAmount: "100" }), feb({ dealAmount: "200" })], "202401": [item()] }, { months: ["202402", "202401"] });
+  expect(await events()).toEqual([]);
+
+  const changed = [feb({ dealAmount: "100", cdealType: "O" }), feb({ dealAmount: "200", rgstDate: "24.03.01", aptDong: "101" }), feb({ dealAmount: "300" })];
+  await collect({ "202402": changed }, { months: ["202402"] });
+  expect((await events()).sort()).toEqual(["cancelled:100", "new:300"]);
+  await collect({ "202402": changed }, { months: ["202402"] });
+  expect(await events()).toHaveLength(2);
+
+  await collect({ "202403": [item({ dealMonth: "3", dealAmount: "400" })] }, { months: ["202403"] }); // 월이 바뀐 직후
+  await collect({ "202312": [item({ dealYear: "2023", dealMonth: "12" })] }, { months: ["202312"] }); // 과거 추가 적재
+  expect((await events()).slice(2)).toEqual(["new:400"]);
+});
+
+test("수집이 실패하면 변경도 기록하지 않는다", async () => {
+  await collect({ "202401": [item()] });
+  await collect({ "202401": [item({ dealAmount: "500" }), item({ dealAmount: "0" })] });
+  expect((await pool.query("SELECT 1 FROM trade_events")).rowCount).toBe(0);
 });
