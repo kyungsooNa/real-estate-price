@@ -1,19 +1,24 @@
 import Link from "next/link";
 import { getPool } from "../src/db";
-import { formatAmount, formatDate, formatFloor, formatMonth } from "../src/format";
+import { formatMonth } from "../src/format";
 import { isValidSearchQuery } from "../src/http";
-import { getCoverage, searchComplexes } from "../src/queries";
+import { getCoverage, listNeighborhoods, listRecentDeals, searchComplexes } from "../src/queries";
 import { regionName } from "../src/regions";
+import { ComplexList } from "./complex-list";
+import { LinkPending } from "./link-pending";
 
 const LIMIT = 50;
+const RECENT_LIMIT = 10;
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
   const { q } = await searchParams;
   const query = (Array.isArray(q) ? q[0] : q)?.trim() ?? "";
   const valid = isValidSearchQuery(query);
-  const [coverage, results] = await Promise.all([
+  const [coverage, results, recent, neighborhoods] = await Promise.all([
     getCoverage(getPool()),
     valid ? searchComplexes(getPool(), query, LIMIT) : [],
+    query ? [] : listRecentDeals(getPool(), RECENT_LIMIT),
+    query ? [] : listNeighborhoods(getPool()),
   ]);
 
   return (
@@ -43,39 +48,32 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
       {valid && results.length === 0 && (
         <p className="notice">‘{query}’에 맞는 단지가 없습니다. 단지명 일부나 동 이름으로 찾아보세요.</p>
       )}
-      {results.length > 0 && (
-        <ul className="results" aria-label="검색 결과">
-          {results.map((c) => (
-            <li key={c.aptSeq}>
-              <Link
-                href={`/complexes/${encodeURIComponent(c.aptSeq)}${c.latestDeal ? `?area=${c.latestDeal.areaM2}` : ""}`}
-              >
-                <span>
-                  <strong>{c.name}</strong>
-                  <span className="muted">
-                    {c.umdName} {c.jibun}
-                    {c.buildYear && ` · ${c.buildYear}년`}
-                  </span>
-                </span>
-                <span className="price">
-                  {c.latestDeal ? (
-                    <>
-                      <strong>{formatAmount(c.latestDeal.amountManwon)}</strong>
-                      <span className="muted">
-                        {c.latestDeal.areaM2}㎡ · {formatFloor(c.latestDeal.floor)}
-                      </span>
-                      <span className="muted">{formatDate(c.latestDeal.dealDate)}</span>
-                    </>
-                  ) : (
-                    <span className="muted">유효 거래 없음</span>
-                  )}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      {results.length > 0 && <ComplexList label="검색 결과" items={results} />}
       {results.length === LIMIT && <p className="muted">앞의 {LIMIT}개만 표시했습니다. 검색어를 더 자세히 입력해 보세요.</p>}
+
+      {recent.length > 0 && (
+        <section style={{ marginTop: 32 }}>
+          <h2>최근 계약된 거래</h2>
+          <p className="muted">계약일이 가장 최근인 순서이며, 해제된 거래는 뺐습니다.</p>
+          <ComplexList label="최근 계약된 거래" items={recent} />
+        </section>
+      )}
+      {neighborhoods.length > 0 && (
+        <section style={{ marginTop: 32 }}>
+          <h2>동네별로 보기</h2>
+          <p className="muted">최근 12개월 동안 거래된 단지를 봅니다.</p>
+          <nav className="chips" aria-label="동네">
+            {neighborhoods.map((n) => (
+              <Link
+                key={`${n.sggCd}:${n.umdName}`}
+                href={`/find?${new URLSearchParams({ region: `${n.sggCd}:${n.umdName}`, area: "", months: "12" })}`}
+              >
+                {n.umdName}<LinkPending />
+              </Link>
+            ))}
+          </nav>
+        </section>
+      )}
     </main>
   );
 }

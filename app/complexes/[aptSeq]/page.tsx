@@ -6,10 +6,14 @@ import { compareHref, pickArea } from "../../../src/compare";
 import { getPool } from "../../../src/db";
 import { formatAmount, formatDate, formatFloor, formatMonth } from "../../../src/format";
 import { getComplex, getEventCursor, getTrend, listTrades } from "../../../src/queries";
+import { AreaSelect } from "../../area-select";
+import { LinkPending } from "../../link-pending";
 import { WatchButton } from "../../watch/watch-button";
 import { TradeChart } from "./trade-chart";
 
 const PAGE_SIZE = 20;
+/** 면적이 이보다 많으면 버튼이 가격을 화면 아래로 밀어내므로 선택 상자로 바꾼다. */
+const MAX_AREA_CHIPS = 4;
 const RANGES = [{ months: 12, label: "1년" }, { months: 36, label: "3년" }];
 
 interface Props {
@@ -58,13 +62,23 @@ export default async function ComplexPage({ params, searchParams }: Props) {
         {complex.buildYear && ` · ${complex.buildYear}년 건축`}
       </p>
 
-      <nav className="chips" aria-label="전용면적">
-        {complex.areas.map((a) => (
-          <Link key={a.areaM2} href={href({ area: a.areaM2 })} aria-current={a === selected || undefined} scroll={false}>
-            {a.areaM2}㎡ ({a.tradeCount})
-          </Link>
-        ))}
-      </nav>
+      {complex.areas.length > MAX_AREA_CHIPS ? (
+        <div className="area-picker">
+          <span className="muted">전용면적 {complex.areas.length}종</span>
+          <AreaSelect
+            label="전용면적" value={selected.areaM2}
+            options={complex.areas.map((a) => ({ area: a.areaM2, count: a.tradeCount, href: href({ area: a.areaM2 }) }))}
+          />
+        </div>
+      ) : (
+        <nav className="chips" aria-label="전용면적">
+          {complex.areas.map((a) => (
+            <Link key={a.areaM2} href={href({ area: a.areaM2 })} aria-current={a === selected || undefined} scroll={false}>
+              {a.areaM2}㎡ ({a.tradeCount})<LinkPending />
+            </Link>
+          ))}
+        </nav>
+      )}
 
       <section className="card stats" aria-label="가격 요약">
         <div>
@@ -107,7 +121,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
           <nav className="chips" aria-label="조회 기간">
             {RANGES.map((r) => (
               <Link key={r.months} href={href({ months: r.months })} aria-current={r.months === months || undefined} scroll={false}>
-                {r.label}
+                {r.label}<LinkPending />
               </Link>
             ))}
           </nav>
@@ -118,7 +132,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
       <section className="card" id="trades">
         <h2>거래 내역</h2>
         <p className="muted">전용 {area}㎡ 전체 {history.totalCount}건 (해제 포함)</p>
-        <table>
+        <table className="trades">
           <thead>
             <tr><th>계약일</th><th>금액</th><th>층</th><th>거래 유형</th></tr>
           </thead>

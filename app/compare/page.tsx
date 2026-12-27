@@ -5,7 +5,7 @@ import { getPool } from "../../src/db";
 import { formatAmount, formatDate, formatElapsed, formatFloor, formatMonth } from "../../src/format";
 import { isValidSearchQuery } from "../../src/http";
 import { getComplex, getTrend, searchComplexes } from "../../src/queries";
-import { AreaSelect } from "./area-select";
+import { AreaSelect } from "../area-select";
 
 export const metadata: Metadata = { title: "단지 비교" };
 

@@ -1,0 +1,39 @@
+import Link from "next/link";
+import { formatAmount, formatDate, formatFloor } from "../src/format";
+import type { ComplexSearchResult } from "../src/queries";
+import { LinkPending } from "./link-pending";
+
+/** 단지와 거래 한 건을 보여주는 목록. 누르면 그 거래의 면적으로 상세 화면을 연다. */
+export function ComplexList({ label, items }: { label: string; items: ComplexSearchResult[] }) {
+  return (
+    <ul className="results" aria-label={label}>
+      {items.map((c, i) => (
+        <li key={i}>
+          <Link href={`/complexes/${encodeURIComponent(c.aptSeq)}${c.latestDeal ? `?area=${c.latestDeal.areaM2}` : ""}`}>
+            <span>
+              <strong>{c.name}</strong>
+              <span className="muted">
+                {c.umdName} {c.jibun}
+                {c.buildYear && ` · ${c.buildYear}년`}
+              </span>
+            </span>
+            <span className="price">
+              {c.latestDeal ? (
+                <>
+                  <strong>{formatAmount(c.latestDeal.amountManwon)}</strong>
+                  <span className="muted">
+                    {c.latestDeal.areaM2}㎡ · {formatFloor(c.latestDeal.floor)}
+                  </span>
+                  <span className="muted">{formatDate(c.latestDeal.dealDate)}</span>
+                </>
+              ) : (
+                <span className="muted">유효 거래 없음</span>
+              )}
+            </span>
+            <LinkPending />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}

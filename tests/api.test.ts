@@ -8,7 +8,7 @@ import { GET as trend } from "../app/api/complexes/[aptSeq]/trend/route";
 import { replaceMonth } from "../src/collector/store";
 import { createPool, getPool } from "../src/db";
 import { parseTrade, type RawItem } from "../src/molit/parse";
-import { getCoverage } from "../src/queries";
+import { getCoverage, listRecentDeals } from "../src/queries";
 import { createTestDb } from "./db";
 import { item } from "./helpers";
 
@@ -147,4 +147,12 @@ test("없는 단지는 404, 잘못된 입력은 400", async () => {
   for (const query of ["", "q=a", `q=${"a".repeat(51)}`]) {
     expect((await search(new Request(`http://test/?${query}`))).status, query).toBe(400);
   }
+});
+
+test("최근 거래는 해제 건을 빼고 계약일 최신순으로 준다", async () => {
+  const deals = await listRecentDeals(pool, 3);
+  expect(deals.map((d) => [d.name, d.latestDeal!.dealDate, d.latestDeal!.amountManwon])).toEqual([
+    ["래미안 샘플", "2024-06-13", 70000], ["래미안 샘플", "2024-06-11", 130000], ["래미안 샘플", "2024-06-10", 120000],
+  ]);
+  expect(Object.keys(deals[0]!.latestDeal!)).toContain("areaM2");
 });

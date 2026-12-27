@@ -72,6 +72,21 @@ export async function searchComplexes(pool: pg.Pool, query: string, limit: numbe
   return rows;
 }
 
+/** 해제되지 않은 거래를 계약일 최신순으로 단지 정보와 함께 준다. */
+export async function listRecentDeals(pool: pg.Pool, limit: number): Promise<ComplexSearchResult[]> {
+  const { rows } = await pool.query<ComplexSearchResult>(
+    `SELECT ${COMPLEX_COLUMNS}, to_jsonb(d) AS "latestDeal"
+     FROM (
+       SELECT row_number() OVER () AS position, t.* FROM (
+         SELECT apt_seq, ${DEAL_COLUMNS} FROM active_trades ORDER BY ${NEWEST_FIRST} LIMIT $1
+       ) t
+     ) d JOIN complexes c USING (apt_seq)
+     ORDER BY d.position`,
+    [limit],
+  );
+  return rows;
+}
+
 export async function getComplex(pool: pg.Pool, aptSeq: string): Promise<(Complex & { areas: AreaSummary[] }) | null> {
   const complex = await pool.query<Complex>(`SELECT ${COMPLEX_COLUMNS} FROM complexes c WHERE c.apt_seq = $1`, [aptSeq]);
   if (!complex.rows[0]) return null;
