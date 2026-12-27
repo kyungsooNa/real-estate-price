@@ -3,6 +3,7 @@ import { recentMonths } from "../src/collector/months";
 import { profileTrades } from "../src/collector/profile";
 import { fetchMonth } from "../src/molit/client";
 import { MolitApiError, parsePage, parseTrade } from "../src/molit/parse";
+import { pnuToJibun, toPnu } from "../src/molit/pnu";
 import { fakeApi, gatewayErrorXml, item, pageXml } from "./helpers";
 
 const options = { serviceKey: "secret-key", pageSize: 2, retryDelays: [0, 0] };
@@ -99,4 +100,30 @@ test("응답 요약은 예상 밖 형식과 나뉜 면적을 드러낸다", () =
   expect(report).toContain("cdealDay 형식: (빈 값) ×3 | 9999/99/99 ×1");
   expect(report).toContain("샘플아파트: 84.93, 84.97");
   expect(profileTrades([])).toContain("거래 0건");
+});
+
+const parcel = { umdCd: "10300", landCd: "1", bonbun: "0012", bubun: "0003" };
+
+test("지번 코드로 PNU를 만들고, 불완전하면 만들지 않는다", () => {
+  expect(toPnu(item(parcel))).toBe("1168010300100120003");
+  expect(toPnu(item({ ...parcel, bonbun: "12", bubun: "3" }))).toBe("1168010300100120003");
+  expect(pnuToJibun("1168010300100120003")).toBe("12-3");
+  expect(pnuToJibun("1168010300200050000")).toBe("산5");
+  for (const bad of [{ umdCd: "" }, { landCd: "0" }, { bonbun: "0000" }, { bubun: "" }, { bonbun: "12345" }]) {
+    expect(toPnu(item({ ...parcel, ...bad }))).toBeNull();
+  }
+  expect(toPnu(item())).toBeNull(); // 필드 자체가 없음
+});
+
+test("응답 요약은 PNU 연결 가능성을 단지 단위로 보여준다", () => {
+  const report = profileTrades([
+    parse(parcel), parse(parcel),
+    parse({ aptSeq: "B", aptNm: "불일치", ...parcel, jibun: "99" }),
+    parse({ aptSeq: "C", aptNm: "여러필지", ...parcel }), parse({ aptSeq: "C", aptNm: "여러필지", ...parcel, bubun: "0004" }),
+    parse({ aptSeq: "D", aptNm: "코드없음" }),
+  ]);
+  expect(report).toContain("PNU 생성 가능 단지 3/4곳 (75.0%)");
+  expect(report).toMatch(/만들 수 없는 단지 1곳\n {2}코드없음 .*umdCd=없음/);
+  expect(report).toMatch(/여러 개인 단지 1곳\n {2}여러필지/);
+  expect(report).toMatch(/지번이 다른 단지 1곳\n {2}불일치/);
 });
