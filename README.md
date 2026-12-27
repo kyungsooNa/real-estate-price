@@ -17,6 +17,8 @@ npm run dev
 
 인증키는 [공공데이터포털](https://www.data.go.kr/data/15126468/openapi.do)에서 활용신청 후 발급받습니다.
 
+윈도우에서는 `.env`를 채운 뒤 `Run.bat`을 더블클릭하면 메뉴에서 검증, 수집, 웹 실행을 고를 수 있습니다.
+
 ## 수집
 
 ```bash

@@ -36,3 +36,24 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
       - run: npm run build
+
+  windows-launcher:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Run.bat으로 설치하고 검증 메뉴 실행 (인증키 없음)
+        shell: cmd
+        run: |
+          copy .env.example .env
+          echo 1| call Run.bat
+      - name: 결과 파일 확인
+        shell: bash
+        run: |
+          cat dry-run-result.txt
+          test "$(grep -c 'DATA_GO_KR_SERVICE_KEY가 설정되지 않았습니다' dry-run-result.txt)" = 2

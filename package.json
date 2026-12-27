@@ -12,7 +12,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
-    "collect": "tsx --env-file-if-exists=.env scripts/collect.ts"
+    "collect": "tsx --env-file-if-exists=.env scripts/collect.ts",
+    "menu": "tsx scripts/menu.ts"
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.2",
