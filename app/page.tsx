@@ -5,7 +5,7 @@ import { isValidSearchQuery } from "../src/http";
 import { getCoverage, listNeighborhoods, listRecentDeals, searchComplexes } from "../src/queries";
 import { regionName } from "../src/regions";
 import { ComplexList } from "./complex-list";
-import { LinkPending } from "./link-pending";
+import { NeighborhoodPicker } from "./neighborhood-picker";
 import { WatchNotice } from "./watch/watch-provider";
 
 const LIMIT = 50;
@@ -65,16 +65,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
         <section style={{ marginTop: 32 }}>
           <h2>동네별로 보기</h2>
           <p className="muted">최근 12개월 동안 거래된 단지를 봅니다.</p>
-          <nav className="chips" aria-label="동네">
-            {neighborhoods.map((n) => (
-              <Link
-                key={`${n.sggCd}:${n.umdName}`}
-                href={`/find?${new URLSearchParams({ region: `${n.sggCd}:${n.umdName}`, area: "", months: "12" })}`}
-              >
-                {n.umdName}<LinkPending />
-              </Link>
-            ))}
-          </nav>
+          <NeighborhoodPicker neighborhoods={neighborhoods} />
         </section>
       )}
     </main>
