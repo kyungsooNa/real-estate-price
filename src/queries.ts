@@ -25,7 +25,7 @@ export interface ComplexSearchResult extends Complex {
 export interface AreaSummary {
   areaM2: number;
   tradeCount: number;
-  latestDeal: Deal | null;
+  latestDeal: (Deal & { dealingType: string | null }) | null;
 }
 
 export interface TradeRow extends Deal {
@@ -97,7 +97,7 @@ export async function getComplex(pool: pg.Pool, aptSeq: string): Promise<(Comple
        FROM trades WHERE apt_seq = $1 GROUP BY area_m2
      ) a
      LEFT JOIN LATERAL (
-       SELECT ${DEAL_COLUMNS} FROM active_trades t
+       SELECT ${DEAL_COLUMNS}, dealing_type AS "dealingType" FROM active_trades t
        WHERE t.apt_seq = $1 AND t.area_m2 = a.area_m2 ORDER BY ${NEWEST_FIRST} LIMIT 1
      ) latest ON true
      ORDER BY a.area_m2`,

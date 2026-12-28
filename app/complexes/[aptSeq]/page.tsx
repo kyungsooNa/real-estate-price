@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { compareHref, pickArea } from "../../../src/compare";
 import { getPool } from "../../../src/db";
-import { formatAmount, formatDate, formatFloor, formatMonth } from "../../../src/format";
+import { formatAmount, formatDate, formatElapsed, formatFloor, formatMonth } from "../../../src/format";
 import { getComplex, getEventCursor, getTrend, listTrades } from "../../../src/queries";
 import { AreaSelect } from "../../area-select";
 import { LinkPending } from "../../link-pending";
@@ -47,6 +47,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
     listTrades(getPool(), complex.aptSeq, { area, page, limit: PAGE_SIZE }),
   ]);
   const { latestDeal } = selected;
+  const isDirect = latestDeal?.dealingType === "직거래";
   const recentStart = trend.recent.from.slice(0, 7).replace("-", "");
   const medianIncomplete = trend.missingMonths.some((ym) => ym >= recentStart);
   const pageCount = Math.max(1, Math.ceil(history.totalCount / PAGE_SIZE));
@@ -87,8 +88,12 @@ export default async function ComplexPage({ params, searchParams }: Props) {
             <>
               <p className="hero">{formatAmount(latestDeal.amountManwon)}</p>
               <p className="muted">
-                {formatDate(latestDeal.dealDate)} 계약 · {formatFloor(latestDeal.floor)}
+                {formatDate(latestDeal.dealDate)} 계약 ({formatElapsed(latestDeal.dealDate)}) · {formatFloor(latestDeal.floor)}
+                {latestDeal.dealingType && !isDirect && ` · ${latestDeal.dealingType}`}
               </p>
+              {isDirect && (
+                <p className="muted"><span className="badge">직거래</span> 시장 가격과 다를 수 있습니다.</p>
+              )}
             </>
           ) : (
             <p className="hero">유효 거래 없음</p>
@@ -127,6 +132,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
           </nav>
         </div>
         <TradeChart key={`${area}-${months}`} trend={trend} />
+        <p className="muted">신고 기한이 계약 후 30일이라, 최근 한 달의 거래는 더 늘어날 수 있습니다.</p>
       </section>
 
       <section className="card" id="trades">
@@ -165,7 +171,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
         )}
       </section>
       <p className="muted" style={{ marginTop: 16 }}>
-        국토교통부 실거래가 공개 자료 기준입니다. 신고 시차와 이후 정정·해제로 내용이 바뀔 수 있습니다.
+        국토교통부 실거래가 공개 자료 기준입니다. 이후 정정이나 해제로 내용이 바뀔 수 있습니다.
       </p>
     </main>
   );
