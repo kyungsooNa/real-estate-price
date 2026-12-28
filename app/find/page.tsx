@@ -2,23 +2,31 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getPool } from "../../src/db";
 import { AREA_BANDS, parseFind, PERIODS, SORTS } from "../../src/find";
-import { formatAmount, formatDate, formatElapsed, formatFloor, formatMonth } from "../../src/format";
-import { findTrades, listNeighborhoods } from "../../src/queries";
+import { formatMonth } from "../../src/format";
+import { findTrades, getLocations, hasLocations, listNeighborhoods } from "../../src/queries";
 import { regionName } from "../../src/regions";
 import { LinkPending } from "../link-pending";
+import { FindMap } from "./find-map";
+import { FoundItem } from "./found-item";
 
 export const metadata: Metadata = { title: "조건 검색" };
 
 const PAGE_SIZE = 30;
+const MAP_LIMIT = 500;
 
 export default async function FindPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const { form, submitted, filter, error } = parseFind(params);
   const page = /^[1-9]\d{0,3}$/.test(String(params.page)) ? Number(params.page) : 1;
+  const mappable = !!filter && (await hasLocations(getPool()));
+  const showMap = mappable && params.view === "map";
   const [neighborhoods, found] = await Promise.all([
     listNeighborhoods(getPool()),
-    filter && findTrades(getPool(), filter, { page, limit: PAGE_SIZE }),
+    filter && findTrades(getPool(), filter, showMap ? { page: 1, limit: MAP_LIMIT } : { page, limit: PAGE_SIZE }),
   ]);
+  const complexes = showMap && found ? [...new Set(found.results.map((r) => r.aptSeq))] : [];
+  const locations = showMap ? await getLocations(getPool(), complexes) : [];
+  const unlocated = complexes.length - locations.length;
   const districts = [...new Set(neighborhoods.map((n) => n.sggCd))];
   const hasResults = !!found && found.results.length > 0;
   const [min, max] = [form.min && `${form.min}억`, form.max && `${form.max}억`];
@@ -29,6 +37,7 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
     `최근 ${form.months}개월`,
     form.sort === "price" && "낮은 금액순",
   ].filter(Boolean);
+  const viewHref = (view: Record<string, string>) => `/find?${new URLSearchParams({ ...form, ...view })}`;
   const pageHref = (next: number) => `/find?${new URLSearchParams({ ...form, page: String(next) })}`;
 
   return (
@@ -42,6 +51,7 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
           <span className="change">조건 변경</span>
         </summary>
         <form className="filters" action="/find">
+          {showMap && <input type="hidden" name="view" value="map" />}
           <label>지역
             <select name="region" defaultValue={form.region}>
               <option value="">전체</option>
@@ -96,43 +106,27 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
           <p className="muted" style={{ marginTop: 24 }}>
             조건에 맞는 거래가 있는 단지·면적 {found.totalCount.toLocaleString("ko-KR")}곳
           </p>
-          <ul className="results" aria-label="검색 결과" style={{ marginTop: 8 }}>
-            {found.results.map((r) => {
-              const { minAmount, maxAmount } = filter!;
-              const latest = r.latestDeal.amountManwon;
-              const outside =
-                maxAmount !== null && latest > maxAmount ? "초과" : minAmount !== null && latest < minAmount ? "미만" : null;
-              return (
-                <li key={`${r.aptSeq}:${r.area}`}>
-                  <Link href={`/complexes/${encodeURIComponent(r.aptSeq)}?area=${r.area}`}>
-                    <span>
-                      <strong>{r.name}</strong>
-                      <span className="muted">
-                        {r.umdName} {r.jibun}{r.buildYear && ` · ${r.buildYear}년`}
-                      </span>
-                      <span className="muted">
-                        {r.matchedCount === r.tradeCount ? `기간 내 거래 ${r.tradeCount}건` : `기간 내 ${r.tradeCount}건 중 ${r.matchedCount}건 충족`}
-                      </span>
-                      {outside && (
-                        <span className="changed">
-                          <span className="badge">예산 {outside}</span> 최근 거래는 {formatAmount(latest)} ({formatDate(r.latestDeal.dealDate)})
-                        </span>
-                      )}
-                    </span>
-                    <span className="price">
-                      <strong>{formatAmount(r.deal.amountManwon)}</strong>
-                      <span className="muted">{r.deal.areaM2}㎡ · {formatFloor(r.deal.floor)}</span>
-                      <span className="muted">{formatDate(r.deal.dealDate)} ({formatElapsed(r.deal.dealDate)})</span>
-                    </span>
-                    <LinkPending />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          {mappable && (
+            <nav className="chips" aria-label="보기 방식" style={{ marginTop: 8 }}>
+              <Link href={viewHref({})} aria-current={!showMap || undefined} scroll={false}>목록<LinkPending /></Link>
+              <Link href={viewHref({ view: "map" })} aria-current={showMap || undefined} scroll={false}>지도<LinkPending /></Link>
+            </nav>
+          )}
+          {showMap && (
+            <>
+              {found.totalCount > MAP_LIMIT && <p className="notice muted">앞의 {MAP_LIMIT}곳만 지도에 표시합니다. 조건을 좁혀 보세요.</p>}
+              {unlocated > 0 && <p className="notice muted">위치를 찾지 못해 지도에 표시하지 못한 단지가 {unlocated}곳 있습니다. 목록에서는 볼 수 있습니다.</p>}
+              {locations.length > 0 && (
+                <FindMap key={JSON.stringify(form)} results={found.results} locations={locations} budget={{ minAmount: filter!.minAmount, maxAmount: filter!.maxAmount }} />
+              )}
+            </>
+          )}
+          {!showMap && <ul className="results" aria-label="검색 결과" style={{ marginTop: 8 }}>
+            {found.results.map((r) => <FoundItem key={`${r.aptSeq}:${r.area}`} result={r} budget={filter!} />)}
+          </ul>}
         </>
       )}
-      {found && (page > 1 || found.totalCount > PAGE_SIZE) && (
+      {found && !showMap && (page > 1 || found.totalCount > PAGE_SIZE) && (
         <nav className="pager" aria-label="검색 결과 페이지">
           {page > 1 ? <Link href={pageHref(page - 1)}>이전</Link> : <span />}
           <span className="muted">

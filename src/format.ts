@@ -6,6 +6,10 @@ export function formatAmount(manwon: number): string {
   return rest === 0 ? `${eok}억원` : `${eok}억 ${rest.toLocaleString("ko-KR")}만원`;
 }
 
+/** 지도 표지처럼 좁은 곳에 쓰는 금액 → '11.5억', '9,500만' */
+export const formatShortAmount = (manwon: number) =>
+  manwon < 10_000 ? `${manwon.toLocaleString("ko-KR")}만` : `${Number((manwon / 10_000).toFixed(2))}억`;
+
 /** 'YYYY-MM-DD' → 'YYYY.MM.DD' */
 export const formatDate = (date: string) => date.replaceAll("-", ".");
 
