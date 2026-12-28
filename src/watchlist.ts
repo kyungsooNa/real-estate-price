@@ -40,3 +40,13 @@ export const isSame = (a: { aptSeq: string; area: number }, b: { aptSeq: string;
 export function unseenEvents(item: WatchItem, updates: WatchUpdate[]): WatchEvent[] {
   return updates.find((u) => isSame(item, u))?.events.filter((e) => e.id > item.seen) ?? [];
 }
+
+export function watchParams(items: WatchItem[]): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const item of items) {
+    const key = `${item.aptSeq}:${toAreaGroup(item.area)}`;
+    params.append("item", key);
+    params.set(`seen.${key}`, String(Math.max(0, item.seen)));
+  }
+  return params;
+}

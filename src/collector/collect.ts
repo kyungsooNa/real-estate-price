@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { fetchMonth, type ClientOptions } from "../molit/client";
 import { MolitApiError } from "../molit/parse";
-import { replaceMonth } from "./store";
+import { replaceMonth, type ReplaceResult } from "./store";
 
 export interface CollectSummary {
   succeeded: string[];
@@ -29,30 +29,27 @@ export async function collectMonths(
 
     for (const [index, dealYm] of months.entries()) {
       const startedAt = new Date();
+      let result: ReplaceResult;
       try {
         const trades = await fetchMonth(sggCd, dealYm, options);
-        const result = await replaceMonth(pool, sggCd, dealYm, trades, options);
-        await pool.query(
-          `INSERT INTO collection_runs (sgg_cd, deal_ym, status, previous_count, trade_count, started_at)
-           VALUES ($1, $2, 'success', $3, $4, $5)`,
-          [sggCd, dealYm, result.previousCount, result.count, startedAt],
-        );
-        summary.succeeded.push(dealYm);
-        log(`${dealYm} 성공: ${result.previousCount ?? "없음"} → ${result.count}건 (해제 ${result.cancelled}건, 변경 ${result.events}건)`);
+        result = await replaceMonth(pool, sggCd, dealYm, trades, { allowEmpty: options.allowEmpty, runStartedAt: startedAt });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         summary.failed.push(dealYm);
-        log(`${dealYm} 실패: ${message} (기존 데이터 유지)`);
         await pool.query(
           `INSERT INTO collection_runs (sgg_cd, deal_ym, status, error, started_at)
            VALUES ($1, $2, 'failed', $3, $4)`,
           [sggCd, dealYm, message, startedAt],
         );
+        log(`${dealYm} 실패: ${message} (기존 데이터 유지)`);
         if (error instanceof MolitApiError) {
           summary.skipped = months.slice(index + 1);
           break;
         }
+        continue;
       }
+      summary.succeeded.push(dealYm);
+      log(`${dealYm} 성공: ${result.previousCount ?? "없음"} → ${result.count}건 (해제 ${result.cancelled}건, 변경 ${result.events}건)`);
     }
     return summary;
   } finally {

@@ -16,7 +16,7 @@ export async function replaceMonth(
   sggCd: string,
   dealYm: string,
   trades: Trade[],
-  { allowEmpty = false } = {},
+  { allowEmpty = false, runStartedAt }: { allowEmpty?: boolean; runStartedAt?: Date } = {},
 ): Promise<ReplaceResult> {
   const client = await pool.connect();
   try {
@@ -85,6 +85,13 @@ export async function replaceMonth(
          "aptSeq" text, "areaM2" numeric, type text, "dealDate" date, "amountManwon" integer, floor integer)`,
       [JSON.stringify(events)],
     );
+    if (runStartedAt) {
+      await client.query(
+        `INSERT INTO collection_runs (sgg_cd, deal_ym, status, previous_count, trade_count, started_at, finished_at)
+         VALUES ($1, $2, 'success', $3, $4, $5, clock_timestamp())`,
+        [sggCd, dealYm, previousCount, trades.length, runStartedAt],
+      );
+    }
     await client.query("COMMIT");
     return { previousCount, count: trades.length, cancelled, events: events.length };
   } catch (error) {

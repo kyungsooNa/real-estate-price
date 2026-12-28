@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { formatAreaGroup } from "../../src/area";
 import { formatAmount, formatDate, formatElapsed, formatFloor } from "../../src/format";
 import { isSame, unseenEvents, type WatchItem } from "../../src/watchlist";
@@ -14,8 +14,29 @@ const LABELS = { new: "새 거래", cancelled: "거래 해제", removed: "정정
 /** 화면을 다시 열 때 이보다 오래된 소식은 새로 받는다. */
 const STALE_MS = 60_000;
 
+function MoreEvents({ remaining, load }: { remaining: number; load: () => Promise<void> }) {
+  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  async function open() {
+    setState("loading");
+    try {
+      await load();
+      setState("idle");
+    } catch {
+      setState("error");
+    }
+  }
+  return (
+    <div className="actions">
+      <button type="button" className="button" disabled={state === "loading"} onClick={open}>
+        {state === "loading" ? "불러오는 중…" : `이전 소식 더 보기 (남은 ${remaining}건)`}
+      </button>
+      {state === "error" && <span role="alert">이전 소식을 불러오지 못했습니다. 다시 시도해 주세요.</span>}
+    </div>
+  );
+}
+
 export function WatchList() {
-  const { items, key, data, failed, refresh } = useWatch();
+  const { items, key, data, failed, refresh, loadMore } = useWatch();
   useEffect(() => refresh(STALE_MS), [refresh]);
 
   if (items === null) return <p className="notice muted">불러오는 중입니다.</p>;
@@ -34,24 +55,27 @@ export function WatchList() {
       </p>
     );
   }
-  if (!data) return <p className="notice muted">불러오는 중입니다.</p>;
+  if (!data || data.key !== key) return <p className="notice muted">불러오는 중입니다.</p>;
 
   const rows = items.map((item) => {
     const update = data.updates.find((u) => isSame(item, u));
     return { item, update, unseen: unseenEvents(item, data.updates) };
   });
-  // 목록이 막 바뀌어 아직 받지 못한 항목은 "찾을 수 없음"으로 보이지 않게 한다.
-  const loading = data.key !== key;
-  const total = rows.reduce((sum, r) => sum + r.unseen.length, 0);
+  const total = data.updates.reduce((sum, row) => sum + row.unreadCount, 0);
+  const allLoaded = rows.every(({ update, unseen }) => !update || unseen.length === update.unreadCount);
   const remove = (target: WatchItem) => updateWatchlist((list) => list.filter((i) => !isSame(i, target)));
-  const markSeen = () => updateWatchlist((list) => list.map((i) => ({ ...i, seen: Math.max(i.seen, data.cursor) })));
+  const markSeen = () => updateWatchlist((list) => list.map((i) =>
+    allLoaded && rows.some(({ item, unseen }) => unseen.length > 0 && isSame(item, i) && item.seen === i.seen)
+      ? { ...i, seen: data.cursor } : i,
+  ));
 
   return (
     <>
       <div className="section-head" style={{ marginTop: 16 }}>
         <p aria-live="polite">{total > 0 ? <strong>확인하지 않은 소식 {total}건</strong> : "새로운 소식이 없습니다."}</p>
-        {total > 0 && <button type="button" className="button" onClick={markSeen}>모두 확인</button>}
+        {total > 0 && <button type="button" className="button" disabled={!allLoaded} onClick={markSeen}>모두 확인</button>}
       </div>
+      {!allLoaded && <p className="muted">이전 소식까지 모두 펼치면 읽음으로 표시할 수 있습니다.</p>}
       {rows.map(({ item, update, unseen }) => (
         <section className="card" key={`${item.aptSeq}:${item.area}`}>
           <div className="watch-head">
@@ -72,7 +96,7 @@ export function WatchList() {
                   )}
                 </>
               ) : (
-                <p className="muted">{loading ? "불러오는 중입니다." : `단지를 찾을 수 없습니다. (전용 ${formatAreaGroup(item.area)})`}</p>
+                <p className="muted">단지를 찾을 수 없습니다. (전용 {formatAreaGroup(item.area)})</p>
               )}
             </div>
             <button type="button" className="button" aria-label={`${update?.name ?? "단지"} ${formatAreaGroup(item.area)} 관심 단지에서 빼기`} onClick={() => remove(item)}>
@@ -89,6 +113,9 @@ export function WatchList() {
                 </li>
               ))}
             </ul>
+          )}
+          {update && unseen.length < update.unreadCount && (
+            <MoreEvents remaining={update.unreadCount - unseen.length} load={() => loadMore(item, update, data)} />
           )}
         </section>
       ))}

@@ -24,13 +24,23 @@ export interface ComplexSearchResult extends Complex {
   latestDeal: Deal | null;
 }
 
+/** 최근 유효 계약일의 가격 범위와 기존 대표 거래의 상세 정보. */
+export interface LatestDayDeal extends Deal {
+  dealingType: string | null;
+  dayCount: number;
+  minAmountManwon: number;
+  maxAmountManwon: number;
+  directCount: number;
+  brokeredCount: number;
+}
+
 export interface AreaSummary {
   /** 면적 묶음 (src/area.ts) */
   area: number;
   /** 묶음에 들어 있는 실제 전용면적, 작은 순 */
   exactAreas: number[];
   tradeCount: number;
-  latestDeal: (Deal & { dealingType: string | null }) | null;
+  latestDeal: LatestDayDeal | null;
 }
 
 export interface TradeRow extends Deal {
@@ -99,12 +109,18 @@ export async function getComplex(pool: pg.Pool, aptSeq: string): Promise<(Comple
     `SELECT a.area::int, a."exactAreas", a.count AS "tradeCount", to_jsonb(latest) AS "latestDeal"
      FROM (
        SELECT ${AREA_GROUP_SQL} AS area, array_agg(DISTINCT area_m2::float8 ORDER BY area_m2::float8) AS "exactAreas",
-              (count(*) FILTER (WHERE NOT is_cancelled))::int AS count
+              (count(*) FILTER (WHERE NOT is_cancelled))::int AS count,
+              max(deal_date) FILTER (WHERE NOT is_cancelled) AS latest_date
        FROM trades WHERE apt_seq = $1 GROUP BY 1
      ) a
      LEFT JOIN LATERAL (
-       SELECT ${DEAL_COLUMNS}, dealing_type AS "dealingType" FROM active_trades t
-       WHERE t.apt_seq = $1 AND ${AREA_GROUP_SQL} = a.area ORDER BY ${NEWEST_FIRST} LIMIT 1
+       SELECT ${DEAL_COLUMNS}, dealing_type AS "dealingType", (count(*) OVER ())::int AS "dayCount",
+              min(amount_manwon) OVER () AS "minAmountManwon", max(amount_manwon) OVER () AS "maxAmountManwon",
+              (count(*) FILTER (WHERE dealing_type = '직거래') OVER ())::int AS "directCount",
+              (count(*) FILTER (WHERE dealing_type = '중개거래') OVER ())::int AS "brokeredCount"
+       FROM active_trades t
+       WHERE t.apt_seq = $1 AND ${AREA_GROUP_SQL} = a.area AND t.deal_date = a.latest_date
+       ORDER BY ${NEWEST_FIRST} LIMIT 1
      ) latest ON true
      ORDER BY a.area`,
     [aptSeq],
@@ -366,6 +382,7 @@ export interface WatchUpdate extends Complex {
   /** 면적 묶음 */
   area: number;
   latestDeal: Deal | null;
+  unreadCount: number;
   /** 최신순 */
   events: WatchEvent[];
 }
@@ -378,10 +395,14 @@ export async function getEventCursor(pool: pg.Pool): Promise<number> {
   return rows[0]!.cursor;
 }
 
-export async function getWatchUpdates(pool: pg.Pool, items: { aptSeq: string; area: number }[]): Promise<WatchUpdate[]> {
+export async function getWatchUpdates(
+  pool: pg.Pool, items: { aptSeq: string; area: number; seen: number }[], cursor: number, before: number | null,
+): Promise<WatchUpdate[]> {
   const { rows } = await pool.query<WatchUpdate>(
-    `SELECT ${COMPLEX_COLUMNS}, w.area, to_jsonb(latest) AS "latestDeal", e.events
-     FROM jsonb_to_recordset($1::jsonb) AS w("aptSeq" text, area int)
+    `SELECT ${COMPLEX_COLUMNS}, w.area, to_jsonb(latest) AS "latestDeal", e.events,
+       (SELECT count(*)::int FROM trade_events
+        WHERE apt_seq = w."aptSeq" AND ${AREA_GROUP_SQL} = w.area AND id > w.seen AND id <= $2) AS "unreadCount"
+     FROM jsonb_to_recordset($1::jsonb) AS w("aptSeq" text, area int, seen bigint)
      JOIN complexes c ON c.apt_seq = w."aptSeq"
      LEFT JOIN LATERAL (
        SELECT ${DEAL_COLUMNS} FROM active_trades t
@@ -391,10 +412,12 @@ export async function getWatchUpdates(pool: pg.Pool, items: { aptSeq: string; ar
        SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id DESC), '[]') AS events
        FROM (
          SELECT id, type, deal_date AS "dealDate", area_m2::float8 AS "areaM2", amount_manwon AS "amountManwon", floor
-         FROM trade_events WHERE apt_seq = c.apt_seq AND ${AREA_GROUP_SQL} = w.area ORDER BY id DESC LIMIT ${MAX_EVENTS}
+         FROM trade_events WHERE apt_seq = c.apt_seq AND ${AREA_GROUP_SQL} = w.area AND id > w.seen AND id <= $2
+           AND ($3::bigint IS NULL OR id < $3)
+         ORDER BY id DESC LIMIT ${MAX_EVENTS}
        ) x
      ) e`,
-    [JSON.stringify(items)],
+    [JSON.stringify(items), cursor, before],
   );
   return rows;
 }

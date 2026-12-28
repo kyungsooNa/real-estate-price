@@ -1,6 +1,15 @@
 import { expect, test } from "vitest";
 import { monthTicks, niceTicks } from "../src/chart-scale";
-import { formatAmount, formatShortAmount } from "../src/format";
+import { formatAmount, formatLatestDayPrice, formatShortAmount } from "../src/format";
+
+test.each([
+  [2, 120000, 130000, "2건 · 12억~13억"],
+  [2, 120000, 120000, "2건 · 12억"],
+  [1, 120000, 120000, "12억원"],
+  [3, 9500, 123200, "3건 · 9,500만원~12억 3,200만원"],
+] as const)("최근 계약일 %i건, %i~%i만원", (dayCount, minAmountManwon, maxAmountManwon, expected) => {
+  expect(formatLatestDayPrice({ dayCount, minAmountManwon, maxAmountManwon })).toBe(expected);
+});
 
 test.each([[9500, "9,500만원"], [10000, "1억원"], [115000, "11억 5,000만원"], [100050, "10억 50만원"]])(
   "금액 %i", (value, expected) => expect(formatAmount(value)).toBe(expected),
