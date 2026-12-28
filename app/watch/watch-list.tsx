@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { formatAreaGroup } from "../../src/area";
 import { formatAmount, formatDate, formatFloor } from "../../src/format";
 import type { WatchUpdate } from "../../src/queries";
 import { isSame, type WatchItem } from "../../src/watchlist";
@@ -54,7 +55,7 @@ export function WatchList() {
   if (!data) return <p className="notice muted">불러오는 중입니다.</p>;
 
   const rows = items.map((item) => {
-    const update = data.updates.find((u) => isSame(item, { aptSeq: u.aptSeq, area: u.areaM2 }));
+    const update = data.updates.find((u) => isSame(item, u));
     return { item, update, unseen: update?.events.filter((e) => e.id > item.seen) ?? [] };
   });
   // 목록이 막 바뀌어 아직 받지 못한 항목은 "찾을 수 없음"으로 보이지 않게 한다.
@@ -76,18 +77,18 @@ export function WatchList() {
               {update ? (
                 <>
                   <h2><Link href={`/complexes/${encodeURIComponent(item.aptSeq)}?area=${item.area}`}>{update.name}</Link></h2>
-                  <p className="muted">{update.umdName} {update.jibun} · 전용 {item.area}㎡</p>
+                  <p className="muted">{update.umdName} {update.jibun} · 전용 {formatAreaGroup(item.area)}</p>
                   <p>
                     {update.latestDeal
-                      ? `최근 실거래 ${formatAmount(update.latestDeal.amountManwon)} · ${formatDate(update.latestDeal.dealDate)} · ${formatFloor(update.latestDeal.floor)}`
+                      ? `최근 실거래 ${formatAmount(update.latestDeal.amountManwon)} · ${formatDate(update.latestDeal.dealDate)} · ${update.latestDeal.areaM2}㎡ · ${formatFloor(update.latestDeal.floor)}`
                       : "유효 거래 없음"}
                   </p>
                 </>
               ) : (
-                <p className="muted">{loading ? "불러오는 중입니다." : `단지를 찾을 수 없습니다. (전용 ${item.area}㎡)`}</p>
+                <p className="muted">{loading ? "불러오는 중입니다." : `단지를 찾을 수 없습니다. (전용 ${formatAreaGroup(item.area)})`}</p>
               )}
             </div>
-            <button type="button" className="button" aria-label={`${update?.name ?? "단지"} ${item.area}㎡ 관심 단지에서 빼기`} onClick={() => remove(item)}>
+            <button type="button" className="button" aria-label={`${update?.name ?? "단지"} ${formatAreaGroup(item.area)} 관심 단지에서 빼기`} onClick={() => remove(item)}>
               빼기
             </button>
           </div>
@@ -97,7 +98,7 @@ export function WatchList() {
                 <li key={e.id}>
                   <span className="badge">{LABELS[e.type]}</span>
                   <strong>{e.type === "new" ? formatAmount(e.amountManwon) : <s>{formatAmount(e.amountManwon)}</s>}</strong>
-                  <span className="muted">{formatDate(e.dealDate)} 계약 · {formatFloor(e.floor)}</span>
+                  <span className="muted">{formatDate(e.dealDate)} 계약 · {e.areaM2}㎡ · {formatFloor(e.floor)}</span>
                 </li>
               ))}
             </ul>

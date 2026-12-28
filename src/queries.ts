@@ -1,4 +1,5 @@
 import type pg from "pg";
+import { AREA_GROUP_SQL } from "./area";
 import { recentMonths } from "./collector/months";
 
 export interface Deal {
@@ -23,7 +24,10 @@ export interface ComplexSearchResult extends Complex {
 }
 
 export interface AreaSummary {
-  areaM2: number;
+  /** 면적 묶음 (src/area.ts) */
+  area: number;
+  /** 묶음에 들어 있는 실제 전용면적, 작은 순 */
+  exactAreas: number[];
   tradeCount: number;
   latestDeal: (Deal & { dealingType: string | null }) | null;
 }
@@ -37,7 +41,7 @@ export interface TradeRow extends Deal {
 }
 
 export interface Trend {
-  areaM2: number;
+  area: number;
   from: string;
   to: string;
   points: Deal[];
@@ -91,16 +95,17 @@ export async function getComplex(pool: pg.Pool, aptSeq: string): Promise<(Comple
   const complex = await pool.query<Complex>(`SELECT ${COMPLEX_COLUMNS} FROM complexes c WHERE c.apt_seq = $1`, [aptSeq]);
   if (!complex.rows[0]) return null;
   const areas = await pool.query<AreaSummary>(
-    `SELECT a.area_m2::float8 AS "areaM2", a.count AS "tradeCount", to_jsonb(latest) AS "latestDeal"
+    `SELECT a.area::int, a."exactAreas", a.count AS "tradeCount", to_jsonb(latest) AS "latestDeal"
      FROM (
-       SELECT area_m2, (count(*) FILTER (WHERE NOT is_cancelled))::int AS count
-       FROM trades WHERE apt_seq = $1 GROUP BY area_m2
+       SELECT ${AREA_GROUP_SQL} AS area, array_agg(DISTINCT area_m2::float8 ORDER BY area_m2::float8) AS "exactAreas",
+              (count(*) FILTER (WHERE NOT is_cancelled))::int AS count
+       FROM trades WHERE apt_seq = $1 GROUP BY 1
      ) a
      LEFT JOIN LATERAL (
        SELECT ${DEAL_COLUMNS}, dealing_type AS "dealingType" FROM active_trades t
-       WHERE t.apt_seq = $1 AND t.area_m2 = a.area_m2 ORDER BY ${NEWEST_FIRST} LIMIT 1
+       WHERE t.apt_seq = $1 AND ${AREA_GROUP_SQL} = a.area ORDER BY ${NEWEST_FIRST} LIMIT 1
      ) latest ON true
-     ORDER BY a.area_m2`,
+     ORDER BY a.area`,
     [aptSeq],
   );
   return { ...complex.rows[0], areas: areas.rows };
@@ -110,9 +115,9 @@ export async function getComplex(pool: pg.Pool, aptSeq: string): Promise<(Comple
 export async function listTrades(
   pool: pg.Pool,
   aptSeq: string,
-  { area, page, limit }: { area: string | null; page: number; limit: number },
+  { area, page, limit }: { area: number | null; page: number; limit: number },
 ): Promise<{ totalCount: number; trades: TradeRow[] }> {
-  const where = "apt_seq = $1 AND ($2::numeric IS NULL OR area_m2 = $2)";
+  const where = `apt_seq = $1 AND ($2::int IS NULL OR ${AREA_GROUP_SQL} = $2)`;
   const [total, trades] = await Promise.all([
     pool.query<{ count: number }>(`SELECT count(*)::int AS count FROM trades WHERE ${where}`, [aptSeq, area]),
     pool.query<TradeRow>(
@@ -125,11 +130,11 @@ export async function listTrades(
   return { totalCount: total.rows[0]!.count, trades: trades.rows };
 }
 
-/** 한 전용면적의 개별 거래점(이번 달 포함 최근 months개월)과 최근 12개월 중위값. 해제 건은 제외한다. */
+/** 한 면적 묶음의 개별 거래점(이번 달 포함 최근 months개월)과 최근 12개월 중위값. 해제 건은 제외한다. */
 export async function getTrend(
   pool: pg.Pool,
   aptSeq: string,
-  { area, months, now = new Date() }: { area: string; months: number; now?: Date },
+  { area, months, now = new Date() }: { area: number; months: number; now?: Date },
 ): Promise<Trend> {
   const { from, to } = periodOf(months, now);
   const recentFrom = periodOf(12, now).from;
@@ -137,14 +142,14 @@ export async function getTrend(
   const [points, recent, missing] = await Promise.all([
     pool.query<Deal>(
       `SELECT ${DEAL_COLUMNS} FROM active_trades
-       WHERE apt_seq = $1 AND area_m2 = $2 AND deal_date BETWEEN $3 AND $4
+       WHERE apt_seq = $1 AND ${AREA_GROUP_SQL} = $2 AND deal_date BETWEEN $3 AND $4
        ORDER BY deal_date, amount_manwon, floor, id`,
       [aptSeq, area, from, to],
     ),
     pool.query<{ tradeCount: number; medianManwon: number | null }>(
       `SELECT count(*)::int AS "tradeCount",
               round(percentile_cont(0.5) WITHIN GROUP (ORDER BY amount_manwon))::int AS "medianManwon"
-       FROM active_trades WHERE apt_seq = $1 AND area_m2 = $2 AND deal_date BETWEEN $3 AND $4`,
+       FROM active_trades WHERE apt_seq = $1 AND ${AREA_GROUP_SQL} = $2 AND deal_date BETWEEN $3 AND $4`,
       [aptSeq, area, recentFrom, to],
     ),
     pool.query<{ ym: string }>(
@@ -156,7 +161,7 @@ export async function getTrend(
     ),
   ]);
   return {
-    areaM2: Number(area),
+    area,
     from,
     to,
     points: points.rows,
@@ -179,7 +184,8 @@ export interface TradeFilter {
 }
 
 export interface FoundArea extends Complex {
-  areaM2: number;
+  /** 면적 묶음 */
+  area: number;
   /** 조건에 맞는 가장 최근 거래 */
   deal: Deal;
   matchedCount: number;
@@ -188,7 +194,7 @@ export interface FoundArea extends Complex {
   tradeCount: number;
 }
 
-/** 조건에 맞는 거래가 있었던 단지를 전용면적별로 찾는다. 해제 건은 제외한다. */
+/** 조건에 맞는 거래가 있었던 단지를 면적 묶음별로 찾는다. 해제 건은 제외한다. */
 export async function findTrades(
   pool: pg.Pool,
   filter: TradeFilter,
@@ -202,24 +208,24 @@ export async function findTrades(
   const [found, missing] = await Promise.all([
     pool.query<FoundArea & { totalCount: number }>(
       `WITH period AS (
-         SELECT t.id, t.apt_seq, t.area_m2, t.deal_date, t.amount_manwon, t.floor
+         SELECT t.id, t.apt_seq, ${AREA_GROUP_SQL} AS area, t.area_m2, t.deal_date, t.amount_manwon, t.floor
          FROM active_trades t JOIN complexes c USING (apt_seq)
          WHERE t.deal_date BETWEEN $1 AND $2
            AND ($3::text IS NULL OR c.sgg_cd = $3) AND ($4::text IS NULL OR c.umd_nm = $4)
            AND ($5::numeric IS NULL OR t.area_m2 >= $5) AND ($6::numeric IS NULL OR t.area_m2 < $6)
        ), latest AS (
-         SELECT DISTINCT ON (apt_seq, area_m2) *, count(*) OVER (PARTITION BY apt_seq, area_m2) AS total
-         FROM period ORDER BY apt_seq, area_m2, ${NEWEST_FIRST}
+         SELECT DISTINCT ON (apt_seq, area) *, count(*) OVER (PARTITION BY apt_seq, area) AS total
+         FROM period ORDER BY apt_seq, area, ${NEWEST_FIRST}
        ), matched AS (
-         SELECT DISTINCT ON (apt_seq, area_m2) *, count(*) OVER (PARTITION BY apt_seq, area_m2) AS total
+         SELECT DISTINCT ON (apt_seq, area) *, count(*) OVER (PARTITION BY apt_seq, area) AS total
          FROM period
          WHERE ($7::int IS NULL OR amount_manwon >= $7) AND ($8::int IS NULL OR amount_manwon <= $8)
-         ORDER BY apt_seq, area_m2, ${NEWEST_FIRST}
+         ORDER BY apt_seq, area, ${NEWEST_FIRST}
        )
-       SELECT ${COMPLEX_COLUMNS}, m.area_m2::float8 AS "areaM2", ${deal("m")} AS deal, m.total::int AS "matchedCount",
+       SELECT ${COMPLEX_COLUMNS}, m.area::int, ${deal("m")} AS deal, m.total::int AS "matchedCount",
               ${deal("l")} AS "latestDeal", l.total::int AS "tradeCount", (count(*) OVER ())::int AS "totalCount"
-       FROM matched m JOIN latest l USING (apt_seq, area_m2) JOIN complexes c USING (apt_seq)
-       ORDER BY ${order}, c.name, c.apt_seq, m.area_m2
+       FROM matched m JOIN latest l USING (apt_seq, area) JOIN complexes c USING (apt_seq)
+       ORDER BY ${order}, c.name, c.apt_seq, m.area
        LIMIT $9 OFFSET $10`,
       [from, to, filter.sggCd, filter.umdName, filter.minArea, filter.maxArea, filter.minAmount, filter.maxAmount,
         limit, (page - 1) * limit],
@@ -253,12 +259,14 @@ export interface WatchEvent {
   id: number;
   type: "new" | "cancelled" | "removed";
   dealDate: string;
+  areaM2: number;
   amountManwon: number;
   floor: number | null;
 }
 
 export interface WatchUpdate extends Complex {
-  areaM2: number;
+  /** 면적 묶음 */
+  area: number;
   latestDeal: Deal | null;
   /** 최신순 */
   events: WatchEvent[];
@@ -274,18 +282,18 @@ export async function getEventCursor(pool: pg.Pool): Promise<number> {
 
 export async function getWatchUpdates(pool: pg.Pool, items: { aptSeq: string; area: number }[]): Promise<WatchUpdate[]> {
   const { rows } = await pool.query<WatchUpdate>(
-    `SELECT ${COMPLEX_COLUMNS}, w.area::float8 AS "areaM2", to_jsonb(latest) AS "latestDeal", e.events
-     FROM jsonb_to_recordset($1::jsonb) AS w("aptSeq" text, area numeric)
+    `SELECT ${COMPLEX_COLUMNS}, w.area, to_jsonb(latest) AS "latestDeal", e.events
+     FROM jsonb_to_recordset($1::jsonb) AS w("aptSeq" text, area int)
      JOIN complexes c ON c.apt_seq = w."aptSeq"
      LEFT JOIN LATERAL (
        SELECT ${DEAL_COLUMNS} FROM active_trades t
-       WHERE t.apt_seq = c.apt_seq AND t.area_m2 = w.area ORDER BY ${NEWEST_FIRST} LIMIT 1
+       WHERE t.apt_seq = c.apt_seq AND ${AREA_GROUP_SQL} = w.area ORDER BY ${NEWEST_FIRST} LIMIT 1
      ) latest ON true
      CROSS JOIN LATERAL (
        SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id DESC), '[]') AS events
        FROM (
-         SELECT id, type, deal_date AS "dealDate", amount_manwon AS "amountManwon", floor
-         FROM trade_events WHERE apt_seq = c.apt_seq AND area_m2 = w.area ORDER BY id DESC LIMIT ${MAX_EVENTS}
+         SELECT id, type, deal_date AS "dealDate", area_m2::float8 AS "areaM2", amount_manwon AS "amountManwon", floor
+         FROM trade_events WHERE apt_seq = c.apt_seq AND ${AREA_GROUP_SQL} = w.area ORDER BY id DESC LIMIT ${MAX_EVENTS}
        ) x
      ) e`,
     [JSON.stringify(items)],

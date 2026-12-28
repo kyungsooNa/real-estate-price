@@ -15,8 +15,8 @@ async function loadEntry({ aptSeq, area }: CompareItem) {
   const complex = await getComplex(getPool(), aptSeq);
   const selected = complex && pickArea(complex.areas, area);
   if (!selected) return null;
-  const trend = await getTrend(getPool(), aptSeq, { area: String(selected.areaM2), months: 12 });
-  return { ...complex, areaM2: selected.areaM2, latestDeal: selected.latestDeal, ...trend.recent, missingMonths: trend.missingMonths };
+  const trend = await getTrend(getPool(), aptSeq, { area: selected.area, months: 12 });
+  return { ...complex, area: selected.area, latestDeal: selected.latestDeal, ...trend.recent, missingMonths: trend.missingMonths };
 }
 
 export default async function ComparePage({ searchParams }: {
@@ -33,7 +33,7 @@ export default async function ComparePage({ searchParams }: {
   ]);
   const entries = loaded.filter((e) => e !== null);
   // 면적을 보정한 실제 선택값. 링크는 모두 이 값으로 만든다.
-  const items: CompareItem[] = entries.map((e) => ({ aptSeq: e.aptSeq, area: e.areaM2 }));
+  const items: CompareItem[] = entries.map((e) => ({ aptSeq: e.aptSeq, area: e.area }));
   const cautions = compareCautions(entries);
   const missing = [...new Set(entries.flatMap((e) => e.missingMonths))].sort();
   const full = entries.length >= MAX_COMPARE;
@@ -52,7 +52,7 @@ export default async function ComparePage({ searchParams }: {
                 <td />
                 {entries.map((e, i) => (
                   <th key={i} scope="col">
-                    <Link href={`/complexes/${encodeURIComponent(e.aptSeq)}?area=${e.areaM2}`}>{e.name}</Link>
+                    <Link href={`/complexes/${encodeURIComponent(e.aptSeq)}?area=${e.area}`}>{e.name}</Link>
                     <span className="muted">{e.umdName}{e.buildYear && ` · ${e.buildYear}년`}</span>
                   </th>
                 ))}
@@ -64,11 +64,11 @@ export default async function ComparePage({ searchParams }: {
                 {entries.map((e, i) => (
                   <td key={i}>
                     <AreaSelect
-                      label={`${e.name} 전용면적`} value={e.areaM2}
+                      label={`${e.name} 전용면적`} value={e.area}
                       options={e.areas.map((a) => ({
-                        area: a.areaM2,
+                        area: a.area,
                         count: a.tradeCount,
-                        href: compareHref(items.map((item, j) => (j === i ? { ...item, area: a.areaM2 } : item))),
+                        href: compareHref(items.map((item, j) => (j === i ? { ...item, area: a.area } : item))),
                       }))}
                     />
                   </td>
@@ -77,7 +77,12 @@ export default async function ComparePage({ searchParams }: {
               <tr>
                 <th scope="row">최근 실거래</th>
                 {entries.map((e, i) => (
-                  <td key={i}><strong>{e.latestDeal ? formatAmount(e.latestDeal.amountManwon) : "유효 거래 없음"}</strong></td>
+                  
+                  <td key={i}>
+                    <strong>{e.latestDeal ? formatAmount(e.latestDeal.amountManwon) : "유효 거래 없음"}</strong>
+                    {e.latestDeal && <span className="muted">{e.latestDeal.areaM2}㎡</span>}
+                  </td>
+                
                 ))}
               </tr>
               <tr>

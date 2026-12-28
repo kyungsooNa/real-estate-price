@@ -1,3 +1,5 @@
+import { toAreaGroup } from "./area";
+
 export class HttpError extends Error {
   constructor(readonly status: number, message: string) {
     super(message);
@@ -24,13 +26,13 @@ export function intParam(params: URLSearchParams, name: string, fallback: number
   return Number(value);
 }
 
-/** 전용면적(㎡). DB의 numeric과 정확히 비교하도록 문자열로 넘긴다. */
-export function areaParam(params: URLSearchParams): string | null {
+/** 면적 묶음. 84도 84.97도 84㎡대로 읽는다. */
+export function areaParam(params: URLSearchParams): number | null {
   const value = params.get("area");
   if (value !== null && !/^\d{1,6}(\.\d{1,4})?$/.test(value)) {
-    throw new HttpError(400, "area는 84.97처럼 소수점 넷째 자리까지의 숫자여야 합니다.");
+    throw new HttpError(400, "area는 84나 84.97 같은 숫자여야 합니다.");
   }
-  return value;
+  return value === null ? null : toAreaGroup(Number(value));
 }
 
 export function isValidSearchQuery(query: string): boolean {

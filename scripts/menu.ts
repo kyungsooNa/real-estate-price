@@ -37,6 +37,7 @@ console.log(`
   2. 최근 3개월 수집 (DB 필요)
   3. 최근 36개월 수집 (DB 필요, 최초 1회)
   4. 웹 실행: http://localhost:3000 (DB 필요, 끝내려면 Ctrl+C)
+  5. 면적 분포 확인 (DB 필요, 읽기만 함)
   0. 종료
 `);
 const prompt = createInterface({ input: process.stdin, output: process.stdout });
@@ -47,4 +48,5 @@ if (choice === "1") validate();
 else if (choice === "2") collect(3);
 else if (choice === "3") collect(36);
 else if (choice === "4") run("npm run -s dev");
-else if (choice !== "0") console.log("0~4 중에서 골라 주세요.");
+else if (choice === "5") run("npm run -s areas");
+else if (choice !== "0") console.log("0~5 중에서 골라 주세요.");

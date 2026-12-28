@@ -13,6 +13,7 @@
     "test": "vitest run",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "collect": "tsx --env-file-if-exists=.env scripts/collect.ts",
+    "areas": "tsx --env-file-if-exists=.env scripts/areas.ts",
     "menu": "tsx scripts/menu.ts"
   },
   "dependencies": {
