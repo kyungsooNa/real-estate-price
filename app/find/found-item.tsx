@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatAmount, formatDate, formatElapsed, formatFloor } from "../../src/format";
 import type { FoundArea } from "../../src/queries";
+import { ComplexName } from "../complex-name";
 import { LinkPending } from "../link-pending";
 
 export interface Budget {
@@ -17,7 +18,7 @@ export function FoundItem({ result: r, budget: { minAmount, maxAmount } }: { res
     <li>
       <Link href={`/complexes/${encodeURIComponent(r.aptSeq)}?area=${r.area}`}>
         <span>
-          <strong>{r.name}</strong>
+          <strong><ComplexName name={r.name} /></strong>
           <span className="muted">
             {r.umdName} {r.jibun}{r.buildYear && ` · ${r.buildYear}년`}
           </span>

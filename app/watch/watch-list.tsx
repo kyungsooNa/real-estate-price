@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { formatAreaGroup } from "../../src/area";
-import { formatAmount, formatDate, formatFloor } from "../../src/format";
+import { formatAmount, formatDate, formatElapsed, formatFloor } from "../../src/format";
 import { isSame, unseenEvents, type WatchItem } from "../../src/watchlist";
+import { ComplexName } from "../complex-name";
 import { updateWatchlist } from "./use-watchlist";
 import { useWatch } from "./watch-provider";
 
@@ -57,13 +58,18 @@ export function WatchList() {
             <div>
               {update ? (
                 <>
-                  <h2><Link href={`/complexes/${encodeURIComponent(item.aptSeq)}?area=${item.area}`}>{update.name}</Link></h2>
+                  <h2><Link href={`/complexes/${encodeURIComponent(item.aptSeq)}?area=${item.area}`}><ComplexName name={update.name} /></Link></h2>
                   <p className="muted">{update.umdName} {update.jibun} · 전용 {formatAreaGroup(item.area)}</p>
-                  <p>
-                    {update.latestDeal
-                      ? `최근 실거래 ${formatAmount(update.latestDeal.amountManwon)} · ${formatDate(update.latestDeal.dealDate)} · ${update.latestDeal.areaM2}㎡ · ${formatFloor(update.latestDeal.floor)}`
-                      : "유효 거래 없음"}
-                  </p>
+                  {update.latestDeal ? (
+                    <>
+                      <p className="amount">{formatAmount(update.latestDeal.amountManwon)}</p>
+                      <p className="muted">
+                        최근 실거래 {formatDate(update.latestDeal.dealDate)} ({formatElapsed(update.latestDeal.dealDate)}) · <span className="nowrap">{update.latestDeal.areaM2}㎡ · {formatFloor(update.latestDeal.floor)}</span>
+                      </p>
+                    </>
+                  ) : (
+                    <p>유효 거래 없음</p>
+                  )}
                 </>
               ) : (
                 <p className="muted">{loading ? "불러오는 중입니다." : `단지를 찾을 수 없습니다. (전용 ${formatAreaGroup(item.area)})`}</p>

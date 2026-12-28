@@ -76,6 +76,7 @@ p { margin: 0; }
 }
 .button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .watch-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.watch-head .amount { margin-top: 8px; font-size: 1.25rem; font-weight: 700; line-height: 1.4; }
 .events { list-style: none; margin: 12px 0 0; padding: 0; }
 .events li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 8px 0; border-top: 1px solid var(--line); }
 select[aria-busy="true"] { opacity: 0.6; }

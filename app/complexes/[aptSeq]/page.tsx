@@ -7,6 +7,7 @@ import { compareHref, pickArea } from "../../../src/compare";
 import { getPool } from "../../../src/db";
 import { formatAmount, formatDate, formatElapsed, formatFloor, formatMonth } from "../../../src/format";
 import { getComplex, getEventCursor, getTrend, getYearlyMedians, listTrades, type YearlyMedian } from "../../../src/queries";
+import { ComplexName } from "../../complex-name";
 import { AreaSelect } from "../../area-select";
 import { LinkPending } from "../../link-pending";
 import { WatchButton } from "../../watch/watch-button";
@@ -65,7 +66,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
 
   return (
     <main>
-      <h1>{complex.name}</h1>
+      <h1><ComplexName name={complex.name} /></h1>
       <p className="muted">
         {complex.umdName} {complex.jibun}
         {complex.roadAddress && ` · ${complex.roadAddress}`}

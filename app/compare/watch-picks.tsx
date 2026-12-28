@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { formatAreaGroup } from "../../src/area";
 import { compareHref, type CompareItem } from "../../src/compare";
+import { ComplexName } from "../complex-name";
 import { LinkPending } from "../link-pending";
 import { useWatch } from "../watch/watch-provider";
 
@@ -19,7 +20,7 @@ export function WatchPicks({ items }: { items: CompareItem[] }) {
       <nav className="chips" aria-label="관심 단지에서 고르기" style={{ marginTop: 8 }}>
         {picks.map((u) => (
           <Link key={`${u.aptSeq}:${u.area}`} href={compareHref([...items, { aptSeq: u.aptSeq, area: u.area }])}>
-            {u.name} {formatAreaGroup(u.area)}<LinkPending />
+            <ComplexName name={u.name} /> {formatAreaGroup(u.area)}<LinkPending />
           </Link>
         ))}
       </nav>

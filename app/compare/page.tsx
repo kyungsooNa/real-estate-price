@@ -7,6 +7,7 @@ import { formatAmount, formatDate, formatElapsed, formatFloor, formatMonth } fro
 import { isValidSearchQuery } from "../../src/http";
 import { findSimilar, getComplex, getTrend, searchComplexes } from "../../src/queries";
 import { AreaSelect } from "../area-select";
+import { ComplexName } from "../complex-name";
 import { LinkPending } from "../link-pending";
 import { WatchPicks } from "./watch-picks";
 
@@ -61,7 +62,7 @@ export default async function ComparePage({ searchParams }: {
                 <td />
                 {entries.map((e, i) => (
                   <th key={i} scope="col">
-                    <Link href={`/complexes/${encodeURIComponent(e.aptSeq)}?area=${e.area}`}>{e.name}</Link>
+                    <Link href={`/complexes/${encodeURIComponent(e.aptSeq)}?area=${e.area}`}><ComplexName name={e.name} /></Link>
                     <span className="muted">{e.umdName}{e.buildYear && ` · ${e.buildYear}년`}</span>
                   </th>
                 ))}
@@ -160,7 +161,7 @@ export default async function ComparePage({ searchParams }: {
                 const added = items.some((i) => i.aptSeq === c.aptSeq);
                 const text = (
                   <span>
-                    <strong>{c.name}</strong>
+                    <strong><ComplexName name={c.name} /></strong>
                     <span className="muted">{c.umdName} {c.jibun}{c.buildYear && ` · ${c.buildYear}년`}</span>
                   </span>
                 );
@@ -197,7 +198,7 @@ export default async function ComparePage({ searchParams }: {
                       <li key={c.aptSeq}>
                         <Link href={compareHref([...items, { aptSeq: c.aptSeq, area: c.area }])} aria-label={`${c.name} ${formatAreaGroup(c.area)} 비교에 추가`}>
                           <span>
-                            <strong>{c.name}</strong>
+                            <strong><ComplexName name={c.name} /></strong>
                             <span className="muted">{c.jibun}{c.buildYear && ` · ${c.buildYear}년`}</span>
                             <span className="add">+ 비교에 추가</span>
                           </span>

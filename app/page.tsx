@@ -9,7 +9,7 @@ import { LinkPending } from "./link-pending";
 import { WatchNotice } from "./watch/watch-provider";
 
 const LIMIT = 50;
-const RECENT_LIMIT = 10;
+const RECENT_LIMIT = 5;
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
   const { q } = await searchParams;
