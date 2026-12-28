@@ -131,6 +131,7 @@ td { font-variant-numeric: tabular-nums; }
 .trades th, .trades td { white-space: nowrap; }
 .trades td:nth-child(2) { white-space: normal; }
 .trades .area { display: block; }
+.yearly .note { display: block; }
 .cancelled td { color: var(--text-2); }
 .cancelled s { margin-right: 6px; }
 .badge { display: inline-block; border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; font-size: 0.75rem; }

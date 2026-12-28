@@ -170,6 +170,44 @@ export async function getTrend(
   };
 }
 
+export interface YearlyMedian {
+  year: number;
+  /** 최근 36개월에 들어오는 달. 첫해와 올해는 1년이 안 될 수 있다. */
+  fromMonth: number;
+  toMonth: number;
+  tradeCount: number;
+  medianManwon: number | null;
+  /** 이 중 아직 수집하지 않은 달의 수 */
+  missingMonths: number;
+}
+
+/** 최근 36개월을 계약 연도로 나눈 중위값과 표본 수, 오래된 해부터. 해제 건은 제외한다. */
+export async function getYearlyMedians(
+  pool: pg.Pool,
+  aptSeq: string,
+  { area, now = new Date() }: { area: number; now?: Date },
+): Promise<YearlyMedian[]> {
+  const { rows } = await pool.query<YearlyMedian>(
+    `WITH years AS (
+       SELECT left(ym, 4)::int AS year, min(right(ym, 2))::int AS from_month, max(right(ym, 2))::int AS to_month,
+              (count(*) FILTER (WHERE NOT EXISTS (
+                SELECT 1 FROM collected_months m JOIN complexes c USING (sgg_cd)
+                WHERE c.apt_seq = $1 AND m.deal_ym = ym)))::int AS missing
+       FROM unnest($3::text[]) AS ym GROUP BY 1
+     ), medians AS (
+       SELECT extract(year FROM deal_date)::int AS year, count(*)::int AS count,
+              round(percentile_cont(0.5) WITHIN GROUP (ORDER BY amount_manwon))::int AS median
+       FROM active_trades
+       WHERE apt_seq = $1 AND ${AREA_GROUP_SQL} = $2 AND deal_date BETWEEN $4 AND $5 GROUP BY 1
+     )
+     SELECT y.year, y.from_month AS "fromMonth", y.to_month AS "toMonth", coalesce(m.count, 0) AS "tradeCount",
+            m.median AS "medianManwon", y.missing AS "missingMonths"
+     FROM years y LEFT JOIN medians m USING (year) ORDER BY y.year`,
+    [aptSeq, area, recentMonths(36, now), periodOf(36, now).from, periodOf(36, now).to],
+  );
+  return rows;
+}
+
 export interface TradeFilter {
   sggCd: string | null;
   umdName: string | null;

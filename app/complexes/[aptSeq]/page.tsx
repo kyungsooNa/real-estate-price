@@ -6,7 +6,7 @@ import { formatAreaGroup, toAreaGroup } from "../../../src/area";
 import { compareHref, pickArea } from "../../../src/compare";
 import { getPool } from "../../../src/db";
 import { formatAmount, formatDate, formatElapsed, formatFloor, formatMonth } from "../../../src/format";
-import { getComplex, getEventCursor, getTrend, listTrades } from "../../../src/queries";
+import { getComplex, getEventCursor, getTrend, getYearlyMedians, listTrades, type YearlyMedian } from "../../../src/queries";
 import { AreaSelect } from "../../area-select";
 import { LinkPending } from "../../link-pending";
 import { WatchButton } from "../../watch/watch-button";
@@ -16,6 +16,12 @@ const PAGE_SIZE = 20;
 /** 면적이 이보다 많으면 버튼이 가격을 화면 아래로 밀어내므로 선택 상자로 바꾼다. */
 const MAX_AREA_CHIPS = 4;
 const RANGES = [{ months: 12, label: "1년" }, { months: 36, label: "3년" }];
+
+/** 1년을 다 담지 못했거나 수집하지 않은 달이 있는 해에 붙이는 설명 */
+function yearNote({ fromMonth, toMonth, missingMonths }: YearlyMedian): string {
+  const range = fromMonth === toMonth ? `${toMonth}월` : `${fromMonth}~${toMonth}월`;
+  return [(fromMonth > 1 || toMonth < 12) && range, missingMonths > 0 && `${missingMonths}개월 미수집`].filter(Boolean).join(" · ");
+}
 
 interface Props {
   params: Promise<{ aptSeq: string }>;
@@ -44,8 +50,9 @@ export default async function ComplexPage({ params, searchParams }: Props) {
   const mixed = selected.exactAreas.length > 1;
   // 거래보다 먼저 읽어야 그 사이의 변경을 이미 본 것으로 치지 않는다.
   const cursor = await getEventCursor(getPool());
-  const [trend, history] = await Promise.all([
+  const [trend, yearly, history] = await Promise.all([
     getTrend(getPool(), complex.aptSeq, { area, months }),
+    getYearlyMedians(getPool(), complex.aptSeq, { area }),
     listTrades(getPool(), complex.aptSeq, { area, page, limit: PAGE_SIZE }),
   ]);
   const { latestDeal } = selected;
@@ -135,6 +142,28 @@ export default async function ComplexPage({ params, searchParams }: Props) {
         </div>
         <TradeChart key={`${area}-${months}`} trend={trend} />
         <p className="muted">신고 기한이 계약 후 30일이라, 최근 한 달의 거래는 더 늘어날 수 있습니다.</p>
+      </section>
+
+      <section className="card">
+        <h2>연도별 중위값</h2>
+        <p className="muted">전용 {formatAreaGroup(area)} · 최근 36개월</p>
+        <table className="yearly">
+          <thead>
+            <tr><th>계약 연도</th><th>중위값</th><th>거래</th></tr>
+          </thead>
+          <tbody>
+            {yearly.map((y) => (
+              <tr key={y.year}>
+                <td>{y.year}{yearNote(y) && <span className="muted note">{yearNote(y)}</span>}</td>
+                <td>{y.medianManwon === null ? "–" : formatAmount(y.medianManwon)}</td>
+                <td>{y.tradeCount}건</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="muted" style={{ marginTop: 8 }}>
+          해마다 거래된 층과 동이 달라 차이를 그대로 상승률로 보기 어렵습니다. 거래가 적은 해는 한두 건에 크게 달라집니다.
+        </p>
       </section>
 
       <section className="card" id="trades">
