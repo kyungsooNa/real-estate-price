@@ -14,21 +14,28 @@
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "collect": "tsx --env-file-if-exists=.env scripts/collect.ts",
     "areas": "tsx --env-file-if-exists=.env scripts/areas.ts",
+    "parcels": "tsx --env-file-if-exists=.env scripts/parcels.ts",
     "menu": "tsx scripts/menu.ts"
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.2",
     "next": "^16.5.3",
     "pg": "^8.23.1",
+    "polylabel": "^2.1.0",
+    "proj4": "^2.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "shapefile": "^0.6.6",
     "tsx": "^4.23.16"
   },
   "devDependencies": {
+    "@types/geojson": "^7946.0.16",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
+    "@types/polylabel": "^2.0.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/shapefile": "^0.6.4",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   },

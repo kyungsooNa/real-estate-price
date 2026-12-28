@@ -11,7 +11,7 @@ let pool: pg.Pool;
 beforeAll(async () => {
   pool = await db.setup();
 });
-beforeEach(() => pool.query("TRUNCATE trade_events, trades, complexes, collected_months, collection_runs"));
+beforeEach(() => pool.query("TRUNCATE complex_locations, trade_events, trades, complexes, collected_months, collection_runs"));
 afterAll(() => db.teardown());
 
 const collect = (

@@ -52,6 +52,13 @@ jobs:
         run: |
           copy .env.example .env
           echo 1| call Run.bat
+      - name: 두 번째 실행은 다시 설치하지 않고, 잠금 파일이 바뀌면 다시 설치
+        shell: bash
+        run: |
+          run() { cmd //c "echo 0| Run.bat" | tee run.log; }
+          run; if grep -q 'Installing packages' run.log; then exit 1; fi
+          echo >> package-lock.json
+          run; grep -q 'Installing packages' run.log
       - name: 결과 파일 확인
         shell: bash
         run: |

@@ -38,6 +38,7 @@ console.log(`
   3. 최근 36개월 수집 (DB 필요, 최초 1회)
   4. 웹 실행: http://localhost:3000 (DB 필요, 끝내려면 Ctrl+C)
   5. 면적 분포 확인 (DB 필요, 읽기만 함)
+  6. 지도 좌표 점검 (data 폴더의 연속지적도와 DB 필요, 저장하지 않음)
   0. 종료
 `);
 const prompt = createInterface({ input: process.stdin, output: process.stdout });
@@ -49,4 +50,5 @@ else if (choice === "2") collect(3);
 else if (choice === "3") collect(36);
 else if (choice === "4") run("npm run -s dev");
 else if (choice === "5") run("npm run -s areas");
-else if (choice !== "0") console.log("0~5 중에서 골라 주세요.");
+else if (choice === "6") run("npm run -s parcels -- --dry-run");
+else if (choice !== "0") console.log("0~6 중에서 골라 주세요.");

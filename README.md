@@ -36,6 +36,17 @@ npm run collect                               # 최근 3개월, 매일
 
 `npm run areas`는 저장된 거래로 면적 묶음 규칙을 점검합니다. DB를 바꾸지 않습니다.
 
+## 지도 좌표
+
+단지 위치는 연속지적도에서 필지고유번호(PNU)로 찾아 `complex_locations`에 저장합니다. 파일의 이용 조건을 확인한 뒤 압축을 `data` 폴더에 풉니다.
+
+```bash
+npm run parcels -- --dry-run   # 연결률만 점검
+npm run db:migrate && npm run parcels   # 저장
+```
+
+.shp, .dbf, .prj가 모두 필요합니다. 좌표계를 확신할 수 없으면 변환하지 않고 멈춥니다.
+
 ## 조회 API
 
 | 경로 | 내용 |

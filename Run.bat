@@ -17,10 +17,13 @@ if not exist ".env" (
   )
   goto end
 )
-if not exist "node_modules\.package-lock.json" (
-  echo Installing packages. This runs only once.
+rem Reinstall whenever package-lock.json changes, for example after git pull.
+fc /b package-lock.json node_modules\.installed-lock.json >nul 2>nul
+if errorlevel 1 (
+  echo Installing packages.
   call npm ci
   if errorlevel 1 goto end
+  copy /y package-lock.json node_modules\.installed-lock.json >nul
 )
 call npm run -s menu
 
