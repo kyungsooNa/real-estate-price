@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { formatAreaGroup } from "../../src/area";
 import { compareCautions, compareHref, MAX_COMPARE, parseItems, pickArea, type CompareItem } from "../../src/compare";
 import { getPool } from "../../src/db";
 import { formatAmount, formatDate, formatElapsed, formatFloor, formatMonth } from "../../src/format";
 import { isValidSearchQuery } from "../../src/http";
-import { getComplex, getTrend, searchComplexes } from "../../src/queries";
+import { findSimilar, getComplex, getTrend, searchComplexes } from "../../src/queries";
 import { AreaSelect } from "../area-select";
+import { LinkPending } from "../link-pending";
+import { WatchPicks } from "./watch-picks";
 
 export const metadata: Metadata = { title: "단지 비교" };
 
 const SEARCH_LIMIT = 20;
+const SIMILAR_LIMIT = 5;
 
 async function loadEntry({ aptSeq, area }: CompareItem) {
   const complex = await getComplex(getPool(), aptSeq);
@@ -37,6 +41,11 @@ export default async function ComparePage({ searchParams }: {
   const cautions = compareCautions(entries);
   const missing = [...new Set(entries.flatMap((e) => e.missingMonths))].sort();
   const full = entries.length >= MAX_COMPARE;
+  const base = entries[0];
+  const similar = !base || full || query ? [] : await findSimilar(getPool(), {
+    aptSeq: base.aptSeq, area: base.area, amountManwon: base.latestDeal?.amountManwon ?? null,
+    exclude: items.map((i) => i.aptSeq), limit: SIMILAR_LIMIT,
+  });
 
   return (
     <main>
@@ -162,7 +171,7 @@ export default async function ComparePage({ searchParams }: {
                     ) : (
                       // 첫 단지와 같은 면적을 요청하면 없을 때 가장 비슷한 면적이 선택된다
                       <Link href={compareHref([...items, { aptSeq: c.aptSeq, area: items[0]?.area ?? null }])}>
-                        {text}<span className="price">추가</span>
+                        {text}<span className="price">추가</span><LinkPending />
                       </Link>
                     )}
                   </li>
@@ -171,6 +180,41 @@ export default async function ComparePage({ searchParams }: {
             </ul>
           )}
           {results.length === SEARCH_LIMIT && <p className="muted">앞의 {SEARCH_LIMIT}개만 표시했습니다. 검색어를 더 자세히 입력해 보세요.</p>}
+          {!query && <WatchPicks items={items} />}
+          {base && !query && (
+            <section style={{ marginTop: 24 }}>
+              <h3>{base.umdName}의 비슷한 면적</h3>
+              {similar.length === 0 ? (
+                <p className="muted">최근 12개월 동안 거래된 비슷한 면적의 단지가 더 없습니다. 이름으로 찾아보세요.</p>
+              ) : (
+                <>
+                  <p className="muted">
+                    최근 12개월 안에 거래된 단지입니다.
+                    {base.latestDeal && ` ${base.name}의 최근 실거래와 금액이 가까운 순서입니다.`}
+                  </p>
+                  <ul className="results" aria-label="비슷한 면적의 단지" style={{ marginTop: 8 }}>
+                    {similar.map((c) => (
+                      <li key={c.aptSeq}>
+                        <Link href={compareHref([...items, { aptSeq: c.aptSeq, area: c.area }])} aria-label={`${c.name} ${formatAreaGroup(c.area)} 비교에 추가`}>
+                          <span>
+                            <strong>{c.name}</strong>
+                            <span className="muted">{c.jibun}{c.buildYear && ` · ${c.buildYear}년`}</span>
+                            <span className="add">+ 비교에 추가</span>
+                          </span>
+                          <span className="price">
+                            <strong>{formatAmount(c.latestDeal.amountManwon)}</strong>
+                            <span className="muted">{c.latestDeal.areaM2}㎡ · {formatFloor(c.latestDeal.floor)}</span>
+                            <span className="muted">{formatDate(c.latestDeal.dealDate)} ({formatElapsed(c.latestDeal.dealDate)})</span>
+                          </span>
+                          <LinkPending />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </section>
+          )}
         </section>
       )}
     </main>

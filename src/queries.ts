@@ -1,5 +1,6 @@
 import type pg from "pg";
 import { AREA_GROUP_SQL } from "./area";
+import { AREA_GAP_M2 } from "./compare";
 import { recentMonths } from "./collector/months";
 
 export interface Deal {
@@ -282,6 +283,42 @@ export async function findTrades(
     results: found.rows.map(({ totalCount: _, ...row }) => row),
     missingMonths: missing.rows.map((r) => r.ym),
   };
+}
+
+export interface SimilarArea extends Complex {
+  /** 면적 묶음 */
+  area: number;
+  latestDeal: Deal;
+}
+
+/**
+ * 같은 법정동에서 최근 12개월에 비슷한 면적이 거래된 단지. 단지마다 가장 가까운 면적의 최근 거래 하나를 고르고,
+ * 기준 금액과 가까운 순으로 준다. 기준 금액이 없으면 최근 거래순이다.
+ */
+export async function findSimilar(
+  pool: pg.Pool,
+  { aptSeq, area, amountManwon, exclude, limit, now = new Date() }: {
+    aptSeq: string; area: number; amountManwon: number | null; exclude: string[]; limit: number; now?: Date;
+  },
+): Promise<SimilarArea[]> {
+  const { from, to } = periodOf(12, now);
+  const { rows } = await pool.query<SimilarArea>(
+    `SELECT ${COMPLEX_COLUMNS}, d.area::int,
+            jsonb_build_object('dealDate', d.deal_date, 'areaM2', d.area_m2::float8, 'amountManwon', d.amount_manwon, 'floor', d.floor) AS "latestDeal"
+     FROM (
+       SELECT DISTINCT ON (apt_seq) apt_seq, ${AREA_GROUP_SQL} AS area, area_m2, deal_date, amount_manwon, floor
+       FROM active_trades
+       WHERE apt_seq IN (
+           SELECT o.apt_seq FROM complexes o JOIN complexes base USING (sgg_cd, umd_nm)
+           WHERE base.apt_seq = $1 AND o.apt_seq <> ALL ($2::text[]))
+         AND abs(${AREA_GROUP_SQL} - $3::int) <= ${AREA_GAP_M2} AND deal_date BETWEEN $5 AND $6
+       ORDER BY apt_seq, abs(${AREA_GROUP_SQL} - $3::int), ${NEWEST_FIRST}
+     ) d JOIN complexes c USING (apt_seq)
+     ORDER BY abs(d.amount_manwon - $4::int) NULLS LAST, d.deal_date DESC, c.name, c.apt_seq
+     LIMIT $7`,
+    [aptSeq, [aptSeq, ...exclude], area, amountManwon, from, to, limit],
+  );
+  return rows;
 }
 
 /** 거래가 있는 법정동 목록 */

@@ -4,8 +4,8 @@ import type { AreaSummary, Deal } from "./queries";
 export const MAX_COMPARE = 3;
 /** 최근 거래일이 이보다 벌어지면 가격 차이에 시세 변동이 섞였을 수 있다고 알린다. */
 const DATE_GAP_DAYS = 90;
-/** 전용면적이 이보다 다르면 같은 평형으로 보기 어렵다고 알린다. */
-const AREA_GAP_M2 = 5;
+/** 전용면적이 이보다 다르면 같은 평형으로 보기 어렵다고 알리고, 비슷한 단지로 추천하지도 않는다. */
+export const AREA_GAP_M2 = 5;
 
 export interface CompareItem {
   aptSeq: string;
