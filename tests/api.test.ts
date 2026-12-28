@@ -79,8 +79,8 @@ test("단지 상세: 전용면적별 유효 거래 수와 최근 실거래", asy
   const { body } = await get(detail);
   expect(body).toMatchObject({ aptSeq: "A", name: "래미안 샘플" });
   expect(body.areas).toEqual([
-    { areaM2: 59.9, tradeCount: 1, latestDeal: { dealDate: "2024-06-13", areaM2: 59.9, amountManwon: 70000, floor: 7 } },
-    { areaM2: 84.97, tradeCount: 5, latestDeal: { dealDate: "2024-06-11", areaM2: 84.97, amountManwon: 130000, floor: 7 } },
+    { areaM2: 59.9, tradeCount: 1, latestDeal: { dealDate: "2024-06-13", areaM2: 59.9, amountManwon: 70000, floor: 7, dealingType: "중개거래" } },
+    { areaM2: 84.97, tradeCount: 5, latestDeal: { dealDate: "2024-06-11", areaM2: 84.97, amountManwon: 130000, floor: 7, dealingType: "중개거래" } },
     { areaM2: 120, tradeCount: 0, latestDeal: null },
   ]);
 });
@@ -155,4 +155,14 @@ test("최근 거래는 해제 건을 빼고 계약일 최신순으로 준다", a
     ["래미안 샘플", "2024-06-13", 70000], ["래미안 샘플", "2024-06-11", 130000], ["래미안 샘플", "2024-06-10", 120000],
   ]);
   expect(Object.keys(deals[0]!.latestDeal!)).toContain("areaM2");
+});
+
+test("단지 상세의 최근 실거래는 거래 유형을 함께 준다", async () => {
+  await save("202404", [
+    { aptSeq: "D", dealDay: "3", dealingGbn: "중개거래" },
+    { aptSeq: "D", dealDay: "4", dealingGbn: "직거래" },
+    { aptSeq: "D", dealDay: "5", dealingGbn: "중개거래", cdealType: "O" },
+  ]);
+  const { body } = await get(detail, "", "D");
+  expect(body.areas[0].latestDeal).toMatchObject({ dealDate: "2024-04-04", dealingType: "직거래" });
 });
