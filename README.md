@@ -34,16 +34,29 @@ npm run collect                               # 최근 3개월, 매일
 - 다시 수집할 때 이전과 달라진 거래(새 거래·해제·사라짐)는 `trade_events`에 기록합니다. 최초 적재는 기록하지 않습니다.
 - 실행 결과는 `collection_runs`에 남고, 실패한 월이 있으면 종료 코드가 1입니다.
 
+`npm run areas`는 저장된 거래로 면적 묶음 규칙을 점검합니다. DB를 바꾸지 않습니다.
+
+## 지도 좌표
+
+단지 위치는 연속지적도에서 필지고유번호(PNU)로 찾아 `complex_locations`에 저장합니다. 파일의 이용 조건을 확인한 뒤 압축을 `data` 폴더에 풉니다.
+
+```bash
+npm run parcels -- --dry-run   # 연결률만 점검
+npm run db:migrate && npm run parcels   # 저장
+```
+
+.shp, .dbf, .prj가 모두 필요합니다. 좌표계를 확신할 수 없으면 변환하지 않고 멈춥니다.
+
 ## 조회 API
 
 | 경로 | 내용 |
 |---|---|
 | `GET /api/complexes?q=대치동 은마&limit=20` | 단지 검색. 단어마다 단지명·법정동·주소에서 찾습니다. |
-| `GET /api/complexes/{aptSeq}` | 단지 정보와 전용면적별 거래 수, 최근 실거래 |
-| `GET /api/complexes/{aptSeq}/trades?area=84.97&page=1&limit=50` | 거래 내역. 해제 건은 `isCancelled`로 표시합니다. |
-| `GET /api/complexes/{aptSeq}/trend?area=84.97&months=36` | 개별 거래점과 최근 12개월 중위값·표본 수. 해제 건은 뺍니다. |
+| `GET /api/complexes/{aptSeq}` | 단지 정보와 면적 묶음별 거래 수, 최근 실거래 |
+| `GET /api/complexes/{aptSeq}/trades?area=84&page=1&limit=50` | 거래 내역. 해제 건은 `isCancelled`로 표시합니다. |
+| `GET /api/complexes/{aptSeq}/trend?area=84&months=36` | 개별 거래점과 최근 12개월 중위값·표본 수. 해제 건은 뺍니다. |
 
-- 금액 단위는 만원, 면적은 전용면적(㎡)입니다. `area`는 단지 상세가 돌려준 값을 그대로 씁니다.
+- 금액 단위는 만원, 면적은 전용면적(㎡)입니다. `area`는 소수점을 버린 면적 묶음이라 `84`와 `84.97`이 같은 결과를 줍니다(`src/area.ts`).
 - "최근 N개월"은 이번 달을 포함한 N개 계약월입니다.
 - `missingMonths`가 비어 있지 않으면 아직 수집하지 않은 달이 있어 추이와 중위값이 불완전합니다.
 

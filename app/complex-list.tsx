@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { toAreaGroup } from "../src/area";
 import { formatAmount, formatDate, formatFloor } from "../src/format";
 import type { ComplexSearchResult } from "../src/queries";
 import { LinkPending } from "./link-pending";
@@ -9,7 +10,7 @@ export function ComplexList({ label, items }: { label: string; items: ComplexSea
     <ul className="results" aria-label={label}>
       {items.map((c, i) => (
         <li key={i}>
-          <Link href={`/complexes/${encodeURIComponent(c.aptSeq)}${c.latestDeal ? `?area=${c.latestDeal.areaM2}` : ""}`}>
+          <Link href={`/complexes/${encodeURIComponent(c.aptSeq)}${c.latestDeal ? `?area=${toAreaGroup(c.latestDeal.areaM2)}` : ""}`}>
             <span>
               <strong>{c.name}</strong>
               <span className="muted">

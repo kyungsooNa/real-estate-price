@@ -5,10 +5,11 @@ import { GET as search } from "../app/api/complexes/route";
 import { GET as detail } from "../app/api/complexes/[aptSeq]/route";
 import { GET as trades } from "../app/api/complexes/[aptSeq]/trades/route";
 import { GET as trend } from "../app/api/complexes/[aptSeq]/trend/route";
+import { reportAreas } from "../src/area-report";
 import { replaceMonth } from "../src/collector/store";
 import { createPool, getPool } from "../src/db";
 import { parseTrade, type RawItem } from "../src/molit/parse";
-import { getCoverage, listRecentDeals } from "../src/queries";
+import { getCoverage, getYearlyMedians, listRecentDeals } from "../src/queries";
 import { createTestDb } from "./db";
 import { item } from "./helpers";
 
@@ -79,9 +80,9 @@ test("단지 상세: 전용면적별 유효 거래 수와 최근 실거래", asy
   const { body } = await get(detail);
   expect(body).toMatchObject({ aptSeq: "A", name: "래미안 샘플" });
   expect(body.areas).toEqual([
-    { areaM2: 59.9, tradeCount: 1, latestDeal: { dealDate: "2024-06-13", areaM2: 59.9, amountManwon: 70000, floor: 7, dealingType: "중개거래" } },
-    { areaM2: 84.97, tradeCount: 5, latestDeal: { dealDate: "2024-06-11", areaM2: 84.97, amountManwon: 130000, floor: 7, dealingType: "중개거래" } },
-    { areaM2: 120, tradeCount: 0, latestDeal: null },
+    { area: 59, exactAreas: [59.9], tradeCount: 1, latestDeal: { dealDate: "2024-06-13", areaM2: 59.9, amountManwon: 70000, floor: 7, dealingType: "중개거래" } },
+    { area: 84, exactAreas: [84.97], tradeCount: 5, latestDeal: { dealDate: "2024-06-11", areaM2: 84.97, amountManwon: 130000, floor: 7, dealingType: "중개거래" } },
+    { area: 120, exactAreas: [120], tradeCount: 0, latestDeal: null },
   ]);
 });
 
@@ -100,7 +101,7 @@ test("거래 내역: 해제 건을 포함해 최신순으로 나누어 준다", 
 test("추이: 해제 건을 뺀 개별 거래와 최근 12개월 중위값·표본 수", async () => {
   const { body } = await get(trend, "area=84.97&months=13");
   expect(body.points.map((p: { amountManwon: number }) => p.amountManwon)).toEqual([50000, 100000, 120000, 120000, 130000]);
-  expect(body).toMatchObject({ areaM2: 84.97, from: "2023-06-01", to: "2024-06-15" });
+  expect(body).toMatchObject({ area: 84, from: "2023-06-01", to: "2024-06-15" });
   expect(body.recent).toEqual({ months: 12, from: "2023-07-01", to: "2024-06-15", tradeCount: 4, medianManwon: 120000 });
   expect(body.missingMonths).toEqual([
     "202308", "202309", "202310", "202311", "202312", "202401", "202402", "202403", "202404",
@@ -165,4 +166,39 @@ test("단지 상세의 최근 실거래는 거래 유형을 함께 준다", asyn
   ]);
   const { body } = await get(detail, "", "D");
   expect(body.areas[0].latestDeal).toMatchObject({ dealDate: "2024-04-04", dealingType: "직거래" });
+});
+
+test("소수점만 다른 면적은 한 묶음으로 보고, 묶기 전 주소도 같은 결과를 준다", async () => {
+  await save("202403", [
+    { aptSeq: "E", dealDay: "1", excluUseAr: "84.9231", dealAmount: "100,000" },
+    { aptSeq: "E", dealDay: "2", excluUseAr: "84.9984", dealAmount: "120,000" },
+    { aptSeq: "E", dealDay: "3", excluUseAr: "85", dealAmount: "900,000" },
+    { aptSeq: "E", dealDay: "4", excluUseAr: "83.9999", dealAmount: "900,000" },
+  ]);
+  const { body } = await get(detail, "", "E");
+  expect(body.areas.map((a: { area: number }) => a.area)).toEqual([83, 84, 85]);
+  expect(body.areas[1]).toMatchObject({ exactAreas: [84.9231, 84.9984], tradeCount: 2, latestDeal: { areaM2: 84.9984 } });
+  for (const area of ["84", "84.9231", "84.5"]) {
+    const { body } = await get(trend, `area=${area}`, "E");
+    expect(body.points.map((p: { areaM2: number }) => p.areaM2)).toEqual([84.9231, 84.9984]);
+    expect(body.recent).toMatchObject({ tradeCount: 2, medianManwon: 110000 });
+    expect((await get(trades, `area=${area}`, "E")).body.totalCount).toBe(2);
+  }
+
+  const report = await reportAreas(pool);
+  expect(report).toMatch(/합쳐진 묶음: 1\n.*84.9231\(1건\), 84.9984\(1건\)/);
+  expect(report).toContain("다른 평면일 수 있는 묶음: 0");
+  expect(report).toMatch(/갈라진 면적: 1\n.*84.9984\(1건\), 85\(1건\)/);
+});
+
+test("연도별 중위값은 36개월 안의 유효 거래만 세고, 덜 채워진 해를 알려준다", async () => {
+  const f = { aptSeq: "F" };
+  await save("202106", [{ ...f, dealAmount: "1,000" }]); // 36개월(2021-07~) 밖
+  await save("202212", [{ ...f, dealAmount: "100,000", excluUseAr: "84.1" }, { ...f, dealAmount: "300,000" }, { ...f, dealAmount: "900,000", excluUseAr: "59" }]);
+  await save("202402", [{ ...f, dealAmount: "200,000" }, { ...f, dealAmount: "900,000", cdealType: "O" }]);
+  const yearly = await getYearlyMedians(pool, "F", { area: 84 }); // 2024-06-15 기준
+  expect(yearly.map((y) => [y.year, y.fromMonth, y.toMonth, y.tradeCount, y.medianManwon])).toEqual([
+    [2021, 7, 12, 0, null], [2022, 1, 12, 2, 200000], [2023, 1, 12, 0, null], [2024, 1, 6, 1, 200000],
+  ]);
+  expect(yearly.slice(0, 3).map((y) => y.missingMonths)).toEqual([6, 11, 10]);
 });

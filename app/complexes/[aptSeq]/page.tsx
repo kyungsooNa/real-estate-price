@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
+import { formatAreaGroup, toAreaGroup } from "../../../src/area";
 import { compareHref, pickArea } from "../../../src/compare";
 import { getPool } from "../../../src/db";
 import { formatAmount, formatDate, formatElapsed, formatFloor, formatMonth } from "../../../src/format";
-import { getComplex, getEventCursor, getTrend, listTrades } from "../../../src/queries";
+import { getComplex, getEventCursor, getTrend, getYearlyMedians, listTrades, type YearlyMedian } from "../../../src/queries";
 import { AreaSelect } from "../../area-select";
 import { LinkPending } from "../../link-pending";
 import { WatchButton } from "../../watch/watch-button";
@@ -15,6 +16,12 @@ const PAGE_SIZE = 20;
 /** 면적이 이보다 많으면 버튼이 가격을 화면 아래로 밀어내므로 선택 상자로 바꾼다. */
 const MAX_AREA_CHIPS = 4;
 const RANGES = [{ months: 12, label: "1년" }, { months: 36, label: "3년" }];
+
+/** 1년을 다 담지 못했거나 수집하지 않은 달이 있는 해에 붙이는 설명 */
+function yearNote({ fromMonth, toMonth, missingMonths }: YearlyMedian): string {
+  const range = fromMonth === toMonth ? `${toMonth}월` : `${fromMonth}~${toMonth}월`;
+  return [(fromMonth > 1 || toMonth < 12) && range, missingMonths > 0 && `${missingMonths}개월 미수집`].filter(Boolean).join(" · ");
+}
 
 interface Props {
   params: Promise<{ aptSeq: string }>;
@@ -32,18 +39,20 @@ export default async function ComplexPage({ params, searchParams }: Props) {
   const complex = await load((await params).aptSeq);
   const query = await searchParams;
 
-  const requestedArea = Number(query.area);
+  const requestedArea = toAreaGroup(Number(query.area)); // 묶기 전 면적(84.9231)이 든 주소도 받는다
   const selected =
-    complex.areas.find((a) => a.areaM2 === requestedArea) ?? pickArea(complex.areas, null); // 없거나 잘못된 면적
+    complex.areas.find((a) => a.area === requestedArea) ?? pickArea(complex.areas, null); // 없거나 잘못된 면적
   if (!selected) notFound();
   const months = RANGES.find((r) => r.months === Number(query.months))?.months ?? 36;
   const page = /^[1-9]\d{0,4}$/.test(String(query.page)) ? Number(query.page) : 1;
 
-  const area = String(selected.areaM2);
+  const { area } = selected;
+  const mixed = selected.exactAreas.length > 1;
   // 거래보다 먼저 읽어야 그 사이의 변경을 이미 본 것으로 치지 않는다.
   const cursor = await getEventCursor(getPool());
-  const [trend, history] = await Promise.all([
+  const [trend, yearly, history] = await Promise.all([
     getTrend(getPool(), complex.aptSeq, { area, months }),
+    getYearlyMedians(getPool(), complex.aptSeq, { area }),
     listTrades(getPool(), complex.aptSeq, { area, page, limit: PAGE_SIZE }),
   ]);
   const { latestDeal } = selected;
@@ -52,7 +61,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
   const medianIncomplete = trend.missingMonths.some((ym) => ym >= recentStart);
   const pageCount = Math.max(1, Math.ceil(history.totalCount / PAGE_SIZE));
   const href = (next: Record<string, string | number>) =>
-    `/complexes/${encodeURIComponent(complex.aptSeq)}?${new URLSearchParams({ area, months: String(months), ...next })}`;
+    `/complexes/${encodeURIComponent(complex.aptSeq)}?${new URLSearchParams({ area: String(area), months: String(months), ...next })}`;
 
   return (
     <main>
@@ -67,15 +76,15 @@ export default async function ComplexPage({ params, searchParams }: Props) {
         <div className="area-picker">
           <span className="muted">전용면적 {complex.areas.length}종</span>
           <AreaSelect
-            label="전용면적" value={selected.areaM2}
-            options={complex.areas.map((a) => ({ area: a.areaM2, count: a.tradeCount, href: href({ area: a.areaM2 }) }))}
+            label="전용면적" value={area}
+            options={complex.areas.map((a) => ({ area: a.area, count: a.tradeCount, href: href({ area: a.area }) }))}
           />
         </div>
       ) : (
         <nav className="chips" aria-label="전용면적">
           {complex.areas.map((a) => (
-            <Link key={a.areaM2} href={href({ area: a.areaM2 })} aria-current={a === selected || undefined} scroll={false}>
-              {a.areaM2}㎡ ({a.tradeCount})<LinkPending />
+            <Link key={a.area} href={href({ area: a.area })} aria-current={a === selected || undefined} scroll={false}>
+              {formatAreaGroup(a.area)} ({a.tradeCount})<LinkPending />
             </Link>
           ))}
         </nav>
@@ -83,7 +92,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
 
       <section className="card stats" aria-label="가격 요약">
         <div>
-          <p className="muted">최근 실거래 · 전용 {area}㎡</p>
+          <p className="muted">최근 실거래 · 전용 {latestDeal ? `${latestDeal.areaM2}㎡` : formatAreaGroup(area)}</p>
           {latestDeal ? (
             <>
               <p className="hero">{formatAmount(latestDeal.amountManwon)}</p>
@@ -107,8 +116,8 @@ export default async function ComplexPage({ params, searchParams }: Props) {
       </section>
 
       <p className="actions">
-        <WatchButton key={`${complex.aptSeq}:${area}`} aptSeq={complex.aptSeq} area={selected.areaM2} cursor={cursor} />
-        <Link href={compareHref([{ aptSeq: complex.aptSeq, area: selected.areaM2 }])}>다른 단지와 비교하기</Link>
+        <WatchButton key={`${complex.aptSeq}:${area}`} aptSeq={complex.aptSeq} area={area} cursor={cursor} />
+        <Link href={compareHref([{ aptSeq: complex.aptSeq, area }])}>다른 단지와 비교하기</Link>
       </p>
 
       {trend.missingMonths.length > 0 && (
@@ -135,9 +144,34 @@ export default async function ComplexPage({ params, searchParams }: Props) {
         <p className="muted">신고 기한이 계약 후 30일이라, 최근 한 달의 거래는 더 늘어날 수 있습니다.</p>
       </section>
 
+      <section className="card">
+        <h2>연도별 중위값</h2>
+        <p className="muted">전용 {formatAreaGroup(area)} · 최근 36개월</p>
+        <table className="yearly">
+          <thead>
+            <tr><th>계약 연도</th><th>중위값</th><th>거래</th></tr>
+          </thead>
+          <tbody>
+            {yearly.map((y) => (
+              <tr key={y.year}>
+                <td>{y.year}{yearNote(y) && <span className="muted note">{yearNote(y)}</span>}</td>
+                <td>{y.medianManwon === null ? "–" : formatAmount(y.medianManwon)}</td>
+                <td>{y.tradeCount}건</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="muted" style={{ marginTop: 8 }}>
+          해마다 거래된 층과 동이 달라 차이를 그대로 상승률로 보기 어렵습니다. 거래가 적은 해는 한두 건에 크게 달라집니다.
+        </p>
+      </section>
+
       <section className="card" id="trades">
         <h2>거래 내역</h2>
-        <p className="muted">전용 {area}㎡ 전체 {history.totalCount}건 (해제 포함)</p>
+        <p className="muted">
+          전용 {formatAreaGroup(area)} 전체 {history.totalCount}건 (해제 포함)
+          {mixed && ` · ${selected.exactAreas.map((a) => `${a}㎡`).join(", ")}를 함께 봅니다.`}
+        </p>
         <table className="trades">
           <thead>
             <tr><th>계약일</th><th>금액</th><th>층</th><th>거래 유형</th></tr>
@@ -155,6 +189,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
                   ) : (
                     formatAmount(t.amountManwon)
                   )}
+                  {mixed && <span className="muted area">{t.areaM2}㎡</span>}
                 </td>
                 <td>{t.floor ?? "–"}</td>
                 <td>{t.dealingType ?? "–"}</td>

@@ -103,8 +103,8 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
               const outside =
                 maxAmount !== null && latest > maxAmount ? "초과" : minAmount !== null && latest < minAmount ? "미만" : null;
               return (
-                <li key={`${r.aptSeq}:${r.areaM2}`}>
-                  <Link href={`/complexes/${encodeURIComponent(r.aptSeq)}?area=${r.areaM2}`}>
+                <li key={`${r.aptSeq}:${r.area}`}>
+                  <Link href={`/complexes/${encodeURIComponent(r.aptSeq)}?area=${r.area}`}>
                     <span>
                       <strong>{r.name}</strong>
                       <span className="muted">
@@ -121,7 +121,7 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
                     </span>
                     <span className="price">
                       <strong>{formatAmount(r.deal.amountManwon)}</strong>
-                      <span className="muted">{r.areaM2}㎡ · {formatFloor(r.deal.floor)}</span>
+                      <span className="muted">{r.deal.areaM2}㎡ · {formatFloor(r.deal.floor)}</span>
                       <span className="muted">{formatDate(r.deal.dealDate)} ({formatElapsed(r.deal.dealDate)})</span>
                     </span>
                     <LinkPending />

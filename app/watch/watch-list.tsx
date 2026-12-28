@@ -1,39 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { formatAreaGroup } from "../../src/area";
 import { formatAmount, formatDate, formatFloor } from "../../src/format";
-import type { WatchUpdate } from "../../src/queries";
-import { isSame, type WatchItem } from "../../src/watchlist";
-import { updateWatchlist, useWatchlist } from "./use-watchlist";
+import { isSame, unseenEvents, type WatchItem } from "../../src/watchlist";
+import { updateWatchlist } from "./use-watchlist";
+import { useWatch } from "./watch-provider";
 
 const LABELS = { new: "새 거래", cancelled: "거래 해제", removed: "정정·삭제" };
 
-interface Loaded {
-  key: string;
-  cursor: number;
-  updates: WatchUpdate[];
-}
+/** 화면을 다시 열 때 이보다 오래된 소식은 새로 받는다. */
+const STALE_MS = 60_000;
 
 export function WatchList() {
-  const items = useWatchlist();
-  const [data, setData] = useState<Loaded | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const key = items?.map((i) => `${i.aptSeq}:${i.area}`).join(",") ?? "";
-
-  useEffect(() => {
-    if (!key) return;
-    const controller = new AbortController();
-    setFailed(false);
-    fetch(`/api/watch?${new URLSearchParams(key.split(",").map((item) => ["item", item]))}`, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        setData({ key, ...(await response.json()) });
-      })
-      .catch(() => !controller.signal.aborted && setFailed(true));
-    return () => controller.abort();
-  }, [key, attempt]);
+  const { items, key, data, failed, refresh } = useWatch();
+  useEffect(() => refresh(STALE_MS), [refresh]);
 
   if (items === null) return <p className="notice muted">불러오는 중입니다.</p>;
   if (items.length === 0) {
@@ -47,15 +29,15 @@ export function WatchList() {
     return (
       <p className="notice" role="alert">
         소식을 불러오지 못했습니다.{" "}
-        <button type="button" className="button" onClick={() => setAttempt((n) => n + 1)}>다시 시도</button>
+        <button type="button" className="button" onClick={() => refresh(0)}>다시 시도</button>
       </p>
     );
   }
   if (!data) return <p className="notice muted">불러오는 중입니다.</p>;
 
   const rows = items.map((item) => {
-    const update = data.updates.find((u) => isSame(item, { aptSeq: u.aptSeq, area: u.areaM2 }));
-    return { item, update, unseen: update?.events.filter((e) => e.id > item.seen) ?? [] };
+    const update = data.updates.find((u) => isSame(item, u));
+    return { item, update, unseen: unseenEvents(item, data.updates) };
   });
   // 목록이 막 바뀌어 아직 받지 못한 항목은 "찾을 수 없음"으로 보이지 않게 한다.
   const loading = data.key !== key;
@@ -76,18 +58,18 @@ export function WatchList() {
               {update ? (
                 <>
                   <h2><Link href={`/complexes/${encodeURIComponent(item.aptSeq)}?area=${item.area}`}>{update.name}</Link></h2>
-                  <p className="muted">{update.umdName} {update.jibun} · 전용 {item.area}㎡</p>
+                  <p className="muted">{update.umdName} {update.jibun} · 전용 {formatAreaGroup(item.area)}</p>
                   <p>
                     {update.latestDeal
-                      ? `최근 실거래 ${formatAmount(update.latestDeal.amountManwon)} · ${formatDate(update.latestDeal.dealDate)} · ${formatFloor(update.latestDeal.floor)}`
+                      ? `최근 실거래 ${formatAmount(update.latestDeal.amountManwon)} · ${formatDate(update.latestDeal.dealDate)} · ${update.latestDeal.areaM2}㎡ · ${formatFloor(update.latestDeal.floor)}`
                       : "유효 거래 없음"}
                   </p>
                 </>
               ) : (
-                <p className="muted">{loading ? "불러오는 중입니다." : `단지를 찾을 수 없습니다. (전용 ${item.area}㎡)`}</p>
+                <p className="muted">{loading ? "불러오는 중입니다." : `단지를 찾을 수 없습니다. (전용 ${formatAreaGroup(item.area)})`}</p>
               )}
             </div>
-            <button type="button" className="button" aria-label={`${update?.name ?? "단지"} ${item.area}㎡ 관심 단지에서 빼기`} onClick={() => remove(item)}>
+            <button type="button" className="button" aria-label={`${update?.name ?? "단지"} ${formatAreaGroup(item.area)} 관심 단지에서 빼기`} onClick={() => remove(item)}>
               빼기
             </button>
           </div>
@@ -97,7 +79,7 @@ export function WatchList() {
                 <li key={e.id}>
                   <span className="badge">{LABELS[e.type]}</span>
                   <strong>{e.type === "new" ? formatAmount(e.amountManwon) : <s>{formatAmount(e.amountManwon)}</s>}</strong>
-                  <span className="muted">{formatDate(e.dealDate)} 계약 · {formatFloor(e.floor)}</span>
+                  <span className="muted">{formatDate(e.dealDate)} 계약 · {e.areaM2}㎡ · {formatFloor(e.floor)}</span>
                 </li>
               ))}
             </ul>

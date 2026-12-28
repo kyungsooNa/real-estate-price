@@ -6,6 +6,7 @@ import { getCoverage, listNeighborhoods, listRecentDeals, searchComplexes } from
 import { regionName } from "../src/regions";
 import { ComplexList } from "./complex-list";
 import { LinkPending } from "./link-pending";
+import { WatchNotice } from "./watch/watch-provider";
 
 const LIMIT = 50;
 const RECENT_LIMIT = 10;
@@ -50,6 +51,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
       )}
       {results.length > 0 && <ComplexList label="검색 결과" items={results} />}
       {results.length === LIMIT && <p className="muted">앞의 {LIMIT}개만 표시했습니다. 검색어를 더 자세히 입력해 보세요.</p>}
+
+      {!query && <WatchNotice />}
 
       {recent.length > 0 && (
         <section style={{ marginTop: 32 }}>

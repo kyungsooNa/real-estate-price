@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { NavLink } from "./nav-link";
+import { WatchBadge, WatchProvider } from "./watch/watch-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -13,17 +14,19 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="ko">
       <body>
-        <div className="shell">
-          <header className="site-header">
-            <Link href="/">아파트 실거래가</Link>
-            <nav aria-label="주요 메뉴">
-              <NavLink href="/find">조건 검색</NavLink>
-              <NavLink href="/compare">단지 비교</NavLink>
-              <NavLink href="/watch">관심 단지</NavLink>
-            </nav>
-          </header>
-          {children}
-        </div>
+        <WatchProvider>
+          <div className="shell">
+            <header className="site-header">
+              <Link href="/">아파트 실거래가</Link>
+              <nav aria-label="주요 메뉴">
+                <NavLink href="/find">조건 검색</NavLink>
+                <NavLink href="/compare">단지 비교</NavLink>
+                <NavLink href="/watch" badge={<WatchBadge />}>관심 단지</NavLink>
+              </nav>
+            </header>
+            {children}
+          </div>
+        </WatchProvider>
       </body>
     </html>
   );

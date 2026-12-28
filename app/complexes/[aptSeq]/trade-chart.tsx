@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { formatAreaGroup } from "../../../src/area";
 import { monthTicks, niceTicks } from "../../../src/chart-scale";
 import { formatAmount, formatDate, formatFloor } from "../../../src/format";
 import type { Trend } from "../../../src/queries";
@@ -82,7 +83,7 @@ export function TradeChart({ trend }: { trend: Trend }) {
     <div ref={box} className="chart">
       <svg
         height={HEIGHT} role="img" tabIndex={0}
-        aria-label={`전용 ${trend.areaM2}㎡ 실거래 ${points.length}건의 계약일별 금액. 좌우 화살표로 거래를 볼 수 있고, 같은 내용이 아래 거래 내역에 있습니다.`}
+        aria-label={`전용 ${formatAreaGroup(trend.area)} 실거래 ${points.length}건의 계약일별 금액. 좌우 화살표로 거래를 볼 수 있고, 같은 내용이 아래 거래 내역에 있습니다.`}
         onPointerMove={onPointer} onPointerDown={onPointer}
         onPointerLeave={(e) => e.pointerType === "mouse" && setActive(null)}
         onFocus={(e) => e.currentTarget.matches(":focus-visible") && setActive((a) => a ?? points.length - 1)}
@@ -133,7 +134,7 @@ export function TradeChart({ trend }: { trend: Trend }) {
           {formatDate(selected.dealDate)}
           <br />
           {stacked.length > 1 && `${stacked.length}건 · `}
-          {stacked.slice(0, 5).map((p) => formatFloor(p.floor)).join(", ")}
+          {stacked.slice(0, 5).map((p) => `${p.areaM2}㎡ ${formatFloor(p.floor)}`).join(", ")}
           {stacked.length > 5 && " 외"}
         </div>
       )}

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
+import { formatAreaGroup } from "../src/area";
 
 export function AreaSelect({ label, value, options }: {
   label: string;
@@ -23,7 +24,7 @@ export function AreaSelect({ label, value, options }: {
       }}
     >
       {options.map((o) => (
-        <option key={o.area} value={o.area}>{o.area}㎡ ({o.count})</option>
+        <option key={o.area} value={o.area}>{formatAreaGroup(o.area)} ({o.count})</option>
       ))}
     </select>
   );

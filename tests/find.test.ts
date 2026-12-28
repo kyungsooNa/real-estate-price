@@ -19,7 +19,7 @@ const find = async (filter: Partial<TradeFilter> = {}, page = 1, limit = 10) => 
   const { results, ...rest } = await findTrades(pool, {
     sggCd: null, umdName: null, minArea: 80, maxArea: 90, minAmount: null, maxAmount: 150_000, months: 3, sort: "recent", ...filter,
   }, { page, limit, now });
-  return { ...rest, results, ids: results.map((r) => `${r.aptSeq}:${r.areaM2}`) };
+  return { ...rest, results, ids: results.map((r) => `${r.aptSeq}:${r.area}`) };
 };
 
 beforeAll(async () => {
@@ -43,8 +43,16 @@ afterAll(() => db.teardown());
 
 test("기간·면적·예산에 맞는 거래를 단지와 면적별로 찾고 해제 건은 뺀다", async () => {
   const { ids, totalCount } = await find();
-  expect(ids).toEqual(["IN:80", "IN:84.97", "CHEAP:84.97", "UP:84.97"]);
+  expect(ids).toEqual(["IN:80", "IN:84", "CHEAP:84", "UP:84"]);
   expect(totalCount).toBe(4);
+});
+
+test("소수점만 다른 면적은 한 결과로 합친다", async () => {
+  await save("202405", [{ aptSeq: "MIX", excluUseAr: "84.92", dealDay: "1", dealAmount: "100,000" }, { aptSeq: "MIX", excluUseAr: "84.99", dealDay: "2", dealAmount: "160,000" }]);
+  const mix = (await find()).results.filter((r) => r.aptSeq === "MIX");
+  expect(mix).toMatchObject([{ area: 84, deal: { areaM2: 84.92 }, matchedCount: 1, latestDeal: { areaM2: 84.99 }, tradeCount: 2 }]);
+  await pool.query("DELETE FROM trades WHERE deal_ym = '202405'");
+  await pool.query("DELETE FROM collected_months WHERE deal_ym = '202405'");
 });
 
 test("이후 예산을 벗어난 거래가 있으면 최근 거래로 함께 알려준다", async () => {
@@ -56,12 +64,12 @@ test("이후 예산을 벗어난 거래가 있으면 최근 거래로 함께 알
 });
 
 test("지역, 최저 금액, 정렬, 기간, 페이지", async () => {
-  expect((await find({ umdName: "다른동" })).ids).toEqual(["CHEAP:84.97"]);
+  expect((await find({ umdName: "다른동" })).ids).toEqual(["CHEAP:84"]);
   expect((await find({ sggCd: "11650" })).ids).toEqual([]);
-  expect((await find({ minAmount: 130_000 })).ids.sort()).toEqual(["IN:84.97", "UP:84.97"]);
-  expect((await find({ sort: "price" })).ids).toEqual(["CHEAP:84.97", "IN:80", "IN:84.97", "UP:84.97"]);
-  expect((await find({ months: 6 })).ids).toContain("OLD:84.97");
-  expect(await find({ sort: "price" }, 2, 3)).toMatchObject({ ids: ["UP:84.97"], totalCount: 4 });
+  expect((await find({ minAmount: 130_000 })).ids.sort()).toEqual(["IN:84", "UP:84"]);
+  expect((await find({ sort: "price" })).ids).toEqual(["CHEAP:84", "IN:80", "IN:84", "UP:84"]);
+  expect((await find({ months: 6 })).ids).toContain("OLD:84");
+  expect(await find({ sort: "price" }, 2, 3)).toMatchObject({ ids: ["UP:84"], totalCount: 4 });
 });
 
 test("수집하지 않은 달과 법정동 목록", async () => {
