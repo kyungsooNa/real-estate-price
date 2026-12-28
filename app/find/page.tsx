@@ -41,7 +41,7 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
   const pageHref = (next: number) => `/find?${new URLSearchParams({ ...form, page: String(next) })}`;
 
   return (
-    <main>
+    <main className={showMap ? "wide" : undefined}>
       <h1>조건 검색</h1>
       <p className="muted">예산과 면적에 맞는 실제 거래가 어느 단지에서 있었는지 찾습니다.</p>
 

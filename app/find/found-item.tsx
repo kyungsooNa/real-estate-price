@@ -15,7 +15,7 @@ export function FoundItem({ result: r, budget: { minAmount, maxAmount } }: { res
   const outside =
     maxAmount !== null && latest > maxAmount ? "초과" : minAmount !== null && latest < minAmount ? "미만" : null;
   return (
-    <li>
+    <li data-apt={r.aptSeq}>
       <Link href={`/complexes/${encodeURIComponent(r.aptSeq)}?area=${r.area}`}>
         <span>
           <strong><ComplexName name={r.name} /></strong>

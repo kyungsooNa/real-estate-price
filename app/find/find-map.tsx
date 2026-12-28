@@ -20,6 +20,10 @@ interface Place {
 
 export function FindMap({ results, locations, budget }: { results: FoundArea[]; locations: Location[]; budget: Budget }) {
   const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  /** 단지마다 지금 지도에 그려진 표지. 확대하면 다시 그려진다. */
+  const pins = useRef(new Map<string, HTMLElement>());
+  const active = useRef<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [problem, setProblem] = useState<"배경" | "지도" | null>(null);
   const places: Place[] = locations.map((location) => ({
@@ -28,18 +32,33 @@ export function FindMap({ results, locations, budget }: { results: FoundArea[]; 
   const placesRef = useRef(places);
   const chosen = places.filter((p) => selected.includes(p.location.aptSeq)).flatMap((p) => p.results);
 
+  /** 목록에서 가리킨 단지를, 없으면 고른 단지를 지도에서 강조한다. */
+  function highlight(aptSeqs: string[]) {
+    active.current = aptSeqs;
+    new Set(pins.current.values()).forEach((pin) => pin.classList.remove("on"));
+    aptSeqs.forEach((aptSeq) => pins.current.get(aptSeq)?.classList.add("on"));
+  }
+  function point(target: EventTarget | null) {
+    const aptSeq = target instanceof Element ? target.closest<HTMLElement>("[data-apt]")?.dataset.apt : undefined;
+    highlight(aptSeq ? [aptSeq] : selected);
+  }
+  useEffect(() => {
+    highlight(selected);
+    list.current?.scrollTo(0, 0);
+  }, [selected]);
+
   useEffect(() => {
     let map: MapLibre | undefined;
     let closed = false;
     (async () => {
-      const { LngLatBounds, Map, Marker, NavigationControl, getVersion, setWorkerUrl } = await import("maplibre-gl");
+      const { LngLatBounds, Map: MapView, Marker, NavigationControl, getVersion, setWorkerUrl } = await import("maplibre-gl");
       if (closed) return;
       // scripts/copy-map-worker.mjs가 복사해 둔 파일. 버전을 붙여 이전 캐시와 섞이지 않게 한다.
       setWorkerUrl(new URL(`/maplibre/maplibre-gl-worker.mjs?v=${getVersion()}`, location.href).href);
       const all = placesRef.current;
       const boundsOf = (list: Place[]) =>
         list.reduce((bounds, { location: l }) => bounds.extend([l.lng, l.lat]), new LngLatBounds());
-      map = new Map({
+      map = new MapView({
         container: box.current!, style: STYLE_URL, bounds: boundsOf(all), fitBoundsOptions: { padding: 48, maxZoom: 15 },
         maxZoom: MAX_ZOOM + 1, dragRotate: false, pitchWithRotate: false, cooperativeGestures: true,
         locale: {
@@ -68,6 +87,7 @@ export function FindMap({ results, locations, budget }: { results: FoundArea[]; 
       const draw = () => {
         const focused = markers.findIndex((m) => m.getElement() === document.activeElement);
         markers.forEach((m) => m.remove());
+        pins.current.clear();
         markers = clusterByScreen(all, ({ location: l }) => current.project([l.lng, l.lat])).map(({ at, members }) => {
           const button = document.createElement("button");
           button.type = "button";
@@ -84,8 +104,10 @@ export function FindMap({ results, locations, budget }: { results: FoundArea[]; 
               setSelected(members.map((m) => m.location.aptSeq));
             }
           });
+          members.forEach((m) => pins.current.set(m.location.aptSeq, button));
           return new Marker({ element: button }).setLngLat([at.location.lng, at.location.lat]).addTo(current);
         });
+        highlight(active.current);
         if (focused >= 0) markers[Math.min(focused, markers.length - 1)]?.getElement().focus({ preventScroll: true });
       };
       draw();
@@ -105,15 +127,25 @@ export function FindMap({ results, locations, budget }: { results: FoundArea[]; 
           {problem === "배경" ? "지도 배경을 불러오지 못했습니다. 단지 위치와 금액은 볼 수 있습니다." : "이 브라우저에서 지도를 열지 못했습니다. 목록으로 봐 주세요."}
         </p>
       )}
-      <div ref={box} className="map" hidden={problem === "지도"} />
-      <div aria-live="polite">
-        {chosen.length > 0 ? (
-          <ul className="results" aria-label="고른 단지" style={{ marginTop: 8 }}>
-            {chosen.map((r) => <FoundItem key={`${r.aptSeq}:${r.area}`} result={r} budget={budget} />)}
+      <div className="map-split">
+        <div ref={box} className="map" hidden={problem === "지도"} />
+        <div ref={list} className="map-list">
+          <div className="section-head">
+            <p className="muted" aria-live="polite">
+              {chosen.length > 0
+                ? `고른 단지 ${selected.length}곳`
+                : "금액을 누르면 단지 정보가 나옵니다. 위치는 지번 필지 안의 한 점이라 입구와 다를 수 있습니다."}
+            </p>
+            {chosen.length > 0 && <button type="button" className="button wide-only" onClick={() => setSelected([])}>전체 보기</button>}
+          </div>
+          <ul
+            className={chosen.length > 0 ? "results" : "results wide-only"} aria-label={chosen.length > 0 ? "고른 단지" : "지도에 표시한 검색 결과"}
+            onPointerOver={(e) => point(e.target)} onPointerLeave={() => point(null)}
+            onFocus={(e) => point(e.target)} onBlur={() => point(null)}
+          >
+            {(chosen.length > 0 ? chosen : results).map((r) => <FoundItem key={`${r.aptSeq}:${r.area}`} result={r} budget={budget} />)}
           </ul>
-        ) : (
-          <p className="muted" style={{ marginTop: 8 }}>금액을 누르면 단지 정보가 나옵니다. 위치는 지번 필지 안의 한 점이라 입구와 다를 수 있습니다.</p>
-        )}
+        </div>
       </div>
     </>
   );

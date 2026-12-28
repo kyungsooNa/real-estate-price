@@ -170,6 +170,15 @@ td { font-variant-numeric: tabular-nums; }
 }
 .pin.many { color: #1b64be; background: #ffffff; border-color: #1b64be; }
 .pin:hover, .pin:focus-visible { z-index: 1; }
+.pin.on { z-index: 2; color: #ffffff; background: #191919; border-color: #ffffff; }
+.map-list { margin-top: 8px; }
+.map-list .results { margin-top: 8px; }
+@media (max-width: 959px) { .wide-only { display: none; } }
+@media (min-width: 960px) {
+  .map-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 16px; height: calc(100vh - 32px); max-height: 800px; min-height: 420px; margin-top: 12px; }
+  .map-split .map { order: 1; height: auto; margin: 0; }
+  .map-split .map-list { margin: 0; overflow-y: auto; overscroll-behavior: contain; }
+}
 .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
 .pager a { padding: 8px 0; }
 @media (max-width: 480px) {
