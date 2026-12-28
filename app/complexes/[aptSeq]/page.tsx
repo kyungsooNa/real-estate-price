@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { compareHref, pickArea } from "../../../src/compare";
 import { getPool } from "../../../src/db";
-import { formatAmount, formatDate, formatFloor, formatMonth } from "../../../src/format";
+import { formatAmount, formatDate, formatFloor, formatLatestDayPrice, formatMonth } from "../../../src/format";
 import { getComplex, getEventCursor, getTrend, listTrades } from "../../../src/queries";
 import { WatchButton } from "../../watch/watch-button";
 import { TradeChart } from "./trade-chart";
@@ -71,9 +71,9 @@ export default async function ComplexPage({ params, searchParams }: Props) {
           <p className="muted">최근 실거래 · 전용 {area}㎡</p>
           {latestDeal ? (
             <>
-              <p className="hero">{formatAmount(latestDeal.amountManwon)}</p>
+              <p className="hero">{formatLatestDayPrice(latestDeal)}</p>
               <p className="muted">
-                {formatDate(latestDeal.dealDate)} 계약 · {formatFloor(latestDeal.floor)}
+                {formatDate(latestDeal.dealDate)} 계약{latestDeal.dayCount === 1 && ` · ${formatFloor(latestDeal.floor)}`}
               </p>
             </>
           ) : (

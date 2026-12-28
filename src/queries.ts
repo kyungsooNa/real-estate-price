@@ -22,10 +22,17 @@ export interface ComplexSearchResult extends Complex {
   latestDeal: Deal | null;
 }
 
+/** 최근 유효 계약일의 가격 범위와 기존 대표 거래의 상세 정보. */
+export interface LatestDayDeal extends Deal {
+  dayCount: number;
+  minAmountManwon: number;
+  maxAmountManwon: number;
+}
+
 export interface AreaSummary {
   areaM2: number;
   tradeCount: number;
-  latestDeal: Deal | null;
+  latestDeal: LatestDayDeal | null;
 }
 
 export interface TradeRow extends Deal {
@@ -78,12 +85,16 @@ export async function getComplex(pool: pg.Pool, aptSeq: string): Promise<(Comple
   const areas = await pool.query<AreaSummary>(
     `SELECT a.area_m2::float8 AS "areaM2", a.count AS "tradeCount", to_jsonb(latest) AS "latestDeal"
      FROM (
-       SELECT area_m2, (count(*) FILTER (WHERE NOT is_cancelled))::int AS count
+       SELECT area_m2, (count(*) FILTER (WHERE NOT is_cancelled))::int AS count,
+              max(deal_date) FILTER (WHERE NOT is_cancelled) AS latest_date
        FROM trades WHERE apt_seq = $1 GROUP BY area_m2
      ) a
      LEFT JOIN LATERAL (
-       SELECT ${DEAL_COLUMNS} FROM active_trades t
-       WHERE t.apt_seq = $1 AND t.area_m2 = a.area_m2 ORDER BY ${NEWEST_FIRST} LIMIT 1
+       SELECT ${DEAL_COLUMNS}, (count(*) OVER ())::int AS "dayCount",
+              min(amount_manwon) OVER () AS "minAmountManwon", max(amount_manwon) OVER () AS "maxAmountManwon"
+       FROM active_trades t
+       WHERE t.apt_seq = $1 AND t.area_m2 = a.area_m2 AND t.deal_date = a.latest_date
+       ORDER BY ${NEWEST_FIRST} LIMIT 1
      ) latest ON true
      ORDER BY a.area_m2`,
     [aptSeq],
@@ -245,6 +256,7 @@ export interface WatchEvent {
 export interface WatchUpdate extends Complex {
   areaM2: number;
   latestDeal: Deal | null;
+  unreadCount: number;
   /** 최신순 */
   events: WatchEvent[];
 }
@@ -257,10 +269,14 @@ export async function getEventCursor(pool: pg.Pool): Promise<number> {
   return rows[0]!.cursor;
 }
 
-export async function getWatchUpdates(pool: pg.Pool, items: { aptSeq: string; area: number }[]): Promise<WatchUpdate[]> {
+export async function getWatchUpdates(
+  pool: pg.Pool, items: { aptSeq: string; area: number; seen: number }[], cursor: number, before: number | null,
+): Promise<WatchUpdate[]> {
   const { rows } = await pool.query<WatchUpdate>(
-    `SELECT ${COMPLEX_COLUMNS}, w.area::float8 AS "areaM2", to_jsonb(latest) AS "latestDeal", e.events
-     FROM jsonb_to_recordset($1::jsonb) AS w("aptSeq" text, area numeric)
+    `SELECT ${COMPLEX_COLUMNS}, w.area::float8 AS "areaM2", to_jsonb(latest) AS "latestDeal", e.events,
+       (SELECT count(*)::int FROM trade_events
+        WHERE apt_seq = w."aptSeq" AND area_m2 = w.area AND id > w.seen AND id <= $2) AS "unreadCount"
+     FROM jsonb_to_recordset($1::jsonb) AS w("aptSeq" text, area numeric, seen bigint)
      JOIN complexes c ON c.apt_seq = w."aptSeq"
      LEFT JOIN LATERAL (
        SELECT ${DEAL_COLUMNS} FROM active_trades t
@@ -270,10 +286,12 @@ export async function getWatchUpdates(pool: pg.Pool, items: { aptSeq: string; ar
        SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.id DESC), '[]') AS events
        FROM (
          SELECT id, type, deal_date AS "dealDate", amount_manwon AS "amountManwon", floor
-         FROM trade_events WHERE apt_seq = c.apt_seq AND area_m2 = w.area ORDER BY id DESC LIMIT ${MAX_EVENTS}
+         FROM trade_events WHERE apt_seq = c.apt_seq AND area_m2 = w.area AND id > w.seen AND id <= $2
+           AND ($3::bigint IS NULL OR id < $3)
+         ORDER BY id DESC LIMIT ${MAX_EVENTS}
        ) x
      ) e`,
-    [JSON.stringify(items)],
+    [JSON.stringify(items), cursor, before],
   );
   return rows;
 }

@@ -24,3 +24,13 @@ export function parseWatchlist(json: string | null): WatchItem[] {
 
 export const isSame = (a: { aptSeq: string; area: number }, b: { aptSeq: string; area: number }) =>
   a.aptSeq === b.aptSeq && a.area === b.area;
+
+export function watchParams(items: WatchItem[]): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const item of items) {
+    const key = `${item.aptSeq}:${item.area}`;
+    params.append("item", key);
+    params.set(`seen.${key}`, String(Math.max(0, item.seen)));
+  }
+  return params;
+}

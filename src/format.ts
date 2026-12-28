@@ -1,9 +1,20 @@
+import type { LatestDayDeal } from "./queries";
+
 /** 만원 단위 금액 → '11억 5,000만원' */
 export function formatAmount(manwon: number): string {
   const eok = Math.trunc(manwon / 10_000);
   const rest = manwon % 10_000;
   if (eok === 0) return `${rest.toLocaleString("ko-KR")}만원`;
   return rest === 0 ? `${eok}억원` : `${eok}억 ${rest.toLocaleString("ko-KR")}만원`;
+}
+
+export function formatLatestDayPrice(deal: Pick<LatestDayDeal, "dayCount" | "minAmountManwon" | "maxAmountManwon">): string {
+  const { dayCount, minAmountManwon, maxAmountManwon } = deal;
+  if (dayCount === 1) return formatAmount(minAmountManwon);
+  const low = formatAmount(minAmountManwon).replace(/억원$/, "억");
+  if (minAmountManwon === maxAmountManwon) return `${dayCount}건 · ${low}`;
+  const high = formatAmount(maxAmountManwon).replace(/억원$/, "억");
+  return `${dayCount}건 · ${low}~${high}`;
 }
 
 /** 'YYYY-MM-DD' → 'YYYY.MM.DD' */

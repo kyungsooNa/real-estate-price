@@ -1,6 +1,7 @@
 import type pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { collectMonths } from "../src/collector/collect";
+import { getCollectionStatus } from "../src/collector/status";
 import type { RawItem } from "../src/molit/parse";
 import { createTestDb } from "./db";
 import { fakeApi, gatewayErrorXml, item } from "./helpers";
@@ -24,6 +25,34 @@ const collect = (
 });
 const amounts = async (table = "trades") =>
   (await pool.query(`SELECT amount_manwon FROM ${table} ORDER BY amount_manwon`)).rows.map((r) => r.amount_manwon);
+
+test("수집 현황: 어제 성공하고 오늘 실패한 계약월은 두 시각과 마지막 성공 건수를 보존한다", async () => {
+  const yesterday = new Date("2026-12-26T23:58:00+09:00");
+  const today = new Date("2026-12-27T00:02:00+09:00");
+  await collect({ "202401": [item(), item({ cdealType: "O" })] });
+  await pool.query("UPDATE collected_months SET collected_at = $1", [yesterday]);
+  await pool.query("UPDATE collection_runs SET started_at = $1, finished_at = $1", [yesterday]);
+
+  const result = await collect({}, {
+    months: ["202401", "202402"], intercept: () => new Response("", { status: 503 }),
+  });
+  expect(result.failed).toEqual(["202401", "202402"]);
+  await pool.query("UPDATE collection_runs SET started_at = $1, finished_at = $1 WHERE status = 'failed'", [today]);
+  expect(await getCollectionStatus(pool)).toEqual([
+    { sggCd: "11680", dealYm: "202402", tradeCount: null, cancelledCount: null,
+      lastSuccessAt: null, latestResult: "failed", finishedAt: today },
+    { sggCd: "11680", dealYm: "202401", tradeCount: 2, cancelledCount: 1,
+      lastSuccessAt: yesterday, latestResult: "failed", finishedAt: today },
+  ]);
+});
+
+test("수집 현황: 같은 계약월의 지역을 구분하고 0건 성공과 시도 이력이 없는 기존 자료를 표시한다", async () => {
+  await collect({});
+  await pool.query(`INSERT INTO collected_months VALUES ('11650', '202401', 3, 0, now())`);
+  const [legacy, latest] = await getCollectionStatus(pool);
+  expect(legacy).toMatchObject({ sggCd: "11650", tradeCount: 3, lastSuccessAt: expect.any(Date), latestResult: null, finishedAt: null });
+  expect(latest).toMatchObject({ sggCd: "11680", tradeCount: 0, lastSuccessAt: expect.any(Date), latestResult: "success", finishedAt: latest?.lastSuccessAt });
+});
 
 test("같은 월을 다시 수집해도 건수가 유지되고, 내용이 같은 거래도 보존된다", async () => {
   const data = { "202401": [item(), item(), item({ floor: "8" })] };

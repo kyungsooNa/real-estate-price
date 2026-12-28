@@ -44,6 +44,12 @@ beforeAll(async () => {
     { ...a, dealDay: "2", dealAmount: "300,000", excluUseAr: "120", cdealType: "O" },
     { aptSeq: "B", aptNm: "래미안샘플", umdNm: "다른동", jibun: "7" },
     { aptSeq: "C", aptNm: "100%_단지", umdNm: "가상동" },
+    { aptSeq: "RANGE", dealDay: "9", dealAmount: "90,000" },
+    { aptSeq: "RANGE", dealDay: "10", dealAmount: "120,000", floor: "3" },
+    { aptSeq: "RANGE", dealDay: "10", dealAmount: "130,000", floor: "9" },
+    { aptSeq: "RANGE", dealDay: "10", dealAmount: "150,000", cdealType: "O" },
+    { aptSeq: "RANGE", dealDay: "11", dealAmount: "160,000", cdealType: "O" },
+    { aptSeq: "RANGE", dealDay: "11", dealAmount: "80,000", excluUseAr: "59.9" },
   ]);
   await save("202405", [{ aptSeq: "GONE", aptNm: "사라진단지" }]);
   await save("202405", [], { allowEmpty: true });
@@ -79,9 +85,19 @@ test("단지 상세: 전용면적별 유효 거래 수와 최근 실거래", asy
   const { body } = await get(detail);
   expect(body).toMatchObject({ aptSeq: "A", name: "래미안 샘플" });
   expect(body.areas).toEqual([
-    { areaM2: 59.9, tradeCount: 1, latestDeal: { dealDate: "2024-06-13", areaM2: 59.9, amountManwon: 70000, floor: 7 } },
-    { areaM2: 84.97, tradeCount: 5, latestDeal: { dealDate: "2024-06-11", areaM2: 84.97, amountManwon: 130000, floor: 7 } },
+    { areaM2: 59.9, tradeCount: 1, latestDeal: { dealDate: "2024-06-13", areaM2: 59.9, amountManwon: 70000, floor: 7,
+      dayCount: 1, minAmountManwon: 70000, maxAmountManwon: 70000 } },
+    { areaM2: 84.97, tradeCount: 5, latestDeal: { dealDate: "2024-06-11", areaM2: 84.97, amountManwon: 130000, floor: 7,
+      dayCount: 1, minAmountManwon: 130000, maxAmountManwon: 130000 } },
     { areaM2: 120, tradeCount: 0, latestDeal: null },
+  ]);
+});
+
+test("단지 상세: 같은 전용면적의 최근 유효 계약일에 12억과 13억이 각각 한 건이다", async () => {
+  const { body } = await get(detail, "", "RANGE");
+  expect(body.areas).toMatchObject([
+    { areaM2: 59.9, latestDeal: { dealDate: "2024-06-11", dayCount: 1, minAmountManwon: 80000, maxAmountManwon: 80000 } },
+    { areaM2: 84.97, latestDeal: { dealDate: "2024-06-10", dayCount: 2, minAmountManwon: 120000, maxAmountManwon: 130000 } },
   ]);
 });
 

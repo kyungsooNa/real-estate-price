@@ -5,7 +5,8 @@ import { diffTrades, type TradeSnapshot } from "../src/collector/diff";
 import { replaceMonth } from "../src/collector/store";
 import { getPool } from "../src/db";
 import { parseTrade, type RawItem } from "../src/molit/parse";
-import { parseWatchlist } from "../src/watchlist";
+import { parseWatchlist, watchParams } from "../src/watchlist";
+import type { WatchUpdate } from "../src/queries";
 import { createTestDb } from "./db";
 import { item } from "./helpers";
 
@@ -62,4 +63,45 @@ test("관심 단지의 해당 면적 소식만 최신순으로 준다", async ()
   expect(a.events.map((e: { type: string }) => e.type).sort()).toEqual(["cancelled", "new"]);
   expect(a.events[0].id).toBeGreaterThan(a.events[1].id);
   expect((await get()).updates).toEqual([]);
+});
+
+test("미확인 51건을 50+1건으로 열고 읽음 처리해도 조회 중 추가된 소식은 남는다", async () => {
+  const aptSeq = "WATCH-51";
+  const area = 84.97;
+  await pool.query(`INSERT INTO complexes (apt_seq, sgg_cd, umd_nm, name, latest_deal_ym)
+    VALUES ($1, '11680', '샘플동', '테스트단지', '202401')`, [aptSeq]);
+  const insert = async (count: number, size = area) => {
+    const result = await pool.query<{ id: number }>(
+      `INSERT INTO trade_events (apt_seq, area_m2, type, deal_date, amount_manwon)
+       SELECT $1, $2, 'new', DATE '2024-01-05', n FROM generate_series(1, $3::int) n RETURNING id::float8`,
+      [aptSeq, size, count],
+    );
+    return result.rows.map((row) => row.id).sort((a, b) => b - a);
+  };
+  const read = async (seen: number, paging: Record<string, string> = {}) => {
+    const params = watchParams([{ aptSeq, area, seen }]);
+    for (const [key, value] of Object.entries(paging)) params.set(key, value);
+    const response = await GET(new Request(`http://test/api/watch?${params}`));
+    expect(response.status).toBe(200);
+    const { cursor, updates }: { cursor: number; updates: WatchUpdate[] } = await response.json();
+    return { cursor, update: updates[0]! };
+  };
+
+  const [seen] = await insert(1);
+  const expected = await insert(51);
+  await insert(1, 59);
+  const first = await read(seen!);
+  expect(first.update.unreadCount).toBe(51);
+  expect(first.update.events.map((e) => e.id)).toEqual(expected.slice(0, 50));
+
+  const [newId] = await insert(1);
+  const second = await read(seen!, { cursor: String(first.cursor), before: String(first.update.events[49]!.id) });
+  expect(second.cursor).toBe(first.cursor);
+  expect(second.update.unreadCount).toBe(51);
+  expect(second.update.events.map((e) => e.id)).toEqual(expected.slice(50));
+
+  const remaining = await read(first.cursor);
+  expect(remaining.update.unreadCount).toBe(1);
+  expect(remaining.update.events.map((e) => e.id)).toEqual([newId]);
+  expect((await read(remaining.cursor)).update).toMatchObject({ unreadCount: 0, events: [] });
 });

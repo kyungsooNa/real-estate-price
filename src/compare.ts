@@ -1,6 +1,22 @@
 import type { AreaSummary, Deal } from "./queries";
+import { formatAmount } from "./format";
 
 export const MAX_COMPARE = 3;
+
+/** 같은 기간의 수집 월 수와 거래 통계를 비교표 한 열에 표시한다. */
+export function comparePeriodStats(
+  recent: { months: number; tradeCount: number; medianManwon: number | null }, missingMonthCount: number,
+) {
+  const collected = recent.months - missingMonthCount;
+  const coverage = `${recent.months}개월 중 ${collected}개월 수집`;
+  if (collected === 0) return { coverage, trades: "자료 없음", median: "자료 없음" };
+  const prefix = missingMonthCount ? "수집분 " : "";
+  return {
+    coverage,
+    trades: `${prefix}${recent.tradeCount}건`,
+    median: recent.medianManwon === null ? "–" : prefix + formatAmount(recent.medianManwon),
+  };
+}
 /** 최근 거래일이 이보다 벌어지면 가격 차이에 시세 변동이 섞였을 수 있다고 알린다. */
 const DATE_GAP_DAYS = 90;
 /** 전용면적이 이보다 다르면 같은 평형으로 보기 어렵다고 알린다. */

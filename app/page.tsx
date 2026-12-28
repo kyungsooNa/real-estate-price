@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { compareHref } from "../src/compare";
 import { getPool } from "../src/db";
 import { formatAmount, formatDate, formatFloor, formatMonth } from "../src/format";
 import { isValidSearchQuery } from "../src/http";
@@ -44,7 +45,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
         <p className="notice">‘{query}’에 맞는 단지가 없습니다. 단지명 일부나 동 이름으로 찾아보세요.</p>
       )}
       {results.length > 0 && (
-        <ul className="results" aria-label="검색 결과">
+        <ul className="results home-results" aria-label="검색 결과">
           {results.map((c) => (
             <li key={c.aptSeq}>
               <Link
@@ -70,6 +71,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
                     <span className="muted">유효 거래 없음</span>
                   )}
                 </span>
+              </Link>
+              <Link
+                className="compare-start"
+                aria-label={`${c.name} ${c.umdName} 비교 시작`}
+                href={compareHref([{ aptSeq: c.aptSeq, area: c.latestDeal?.areaM2 ?? null }], { q: query })}
+              >
+                비교 시작
               </Link>
             </li>
           ))}
