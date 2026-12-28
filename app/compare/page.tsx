@@ -122,27 +122,30 @@ export default async function ComparePage({ searchParams }: {
                   </td>
                 ))}
               </tr>
+              {entries.some((e) => e.missingMonths.length > 0) && (
+                <tr>
+                  <th scope="row">수집 기간</th>
+                  {entries.map((e, i) => (
+                    <td key={i}>
+                      {e.stats.coverage}
+                      {e.missingMonths.length > 0 && (
+                        <details>
+                          <summary>미수집 월</summary>
+                          {e.missingMonths.map(formatMonth).join(", ")}
+                        </details>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              )}
               <tr>
-                <th scope="row">수집 기간</th>
+                <th scope="row">12개월 중위값</th>
                 {entries.map((e, i) => (
                   <td key={i}>
-                    {e.stats.coverage}
-                    {e.missingMonths.length > 0 && (
-                      <details>
-                        <summary>미수집 월</summary>
-                        {e.missingMonths.map(formatMonth).join(", ")}
-                      </details>
-                    )}
+                    {e.stats.median}
+                    {e.stats.trades !== e.stats.median && <span className="muted">{e.stats.trades}</span>}
                   </td>
                 ))}
-              </tr>
-              <tr>
-                <th scope="row">최근 12개월 거래</th>
-                {entries.map((e, i) => <td key={i}>{e.stats.trades}</td>)}
-              </tr>
-              <tr>
-                <th scope="row">최근 12개월 중위값</th>
-                {entries.map((e, i) => <td key={i}>{e.stats.median}</td>)}
               </tr>
               <tr>
                 <td />
