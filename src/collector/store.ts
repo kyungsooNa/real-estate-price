@@ -53,7 +53,8 @@ export async function replaceMonth(
       [sggCd, dealYm, trades.length, cancelled],
     );
 
-    // 과거 월을 나중에 수집해도 최신 단지명·주소를 덮어쓰지 않는다.
+    // 양쪽 구에서 같은 일련번호가 오면 일련번호의 구와 일치하는 응답을 우선한다.
+    // 같은 구에서는 과거 월을 나중에 수집해도 최신 단지명·주소를 덮어쓰지 않는다.
     const complexes = [...new Map(trades.map((t) => [t.aptSeq, t])).values()];
     await client.query(
       `INSERT INTO complexes (apt_seq, sgg_cd, umd_nm, jibun, road_address, name, build_year, latest_deal_ym)
@@ -61,9 +62,12 @@ export async function replaceMonth(
        FROM jsonb_to_recordset($1::jsonb) AS t(
          "aptSeq" text, "umdName" text, jibun text, "roadAddress" text, "aptName" text, "buildYear" integer)
        ON CONFLICT (apt_seq) DO UPDATE SET
+         sgg_cd = CASE WHEN excluded.apt_seq LIKE excluded.sgg_cd || '-%' THEN excluded.sgg_cd ELSE complexes.sgg_cd END,
          umd_nm = excluded.umd_nm, jibun = excluded.jibun, road_address = excluded.road_address,
          name = excluded.name, build_year = excluded.build_year, latest_deal_ym = excluded.latest_deal_ym
-       WHERE complexes.latest_deal_ym <= excluded.latest_deal_ym`,
+       WHERE (complexes.sgg_cd <> excluded.sgg_cd AND excluded.apt_seq LIKE excluded.sgg_cd || '-%')
+          OR (complexes.latest_deal_ym <= excluded.latest_deal_ym
+              AND (complexes.sgg_cd = excluded.sgg_cd OR complexes.apt_seq NOT LIKE complexes.sgg_cd || '-%'))`,
       [JSON.stringify(complexes), sggCd, dealYm],
     );
 
