@@ -5,7 +5,7 @@ import { cache } from "react";
 import { formatAreaGroup, toAreaGroup } from "../../../src/area";
 import { compareHref, pickArea } from "../../../src/compare";
 import { getPool } from "../../../src/db";
-import { formatAmount, formatDate, formatElapsed, formatFloor, formatMonth } from "../../../src/format";
+import { formatAmount, formatDate, formatElapsed, formatFloor, formatLatestDayPrice, formatMonth } from "../../../src/format";
 import { getComplex, getEventCursor, getTrend, getYearlyMedians, listTrades, type YearlyMedian } from "../../../src/queries";
 import { AreaSelect } from "../../area-select";
 import { LinkPending } from "../../link-pending";
@@ -57,6 +57,10 @@ export default async function ComplexPage({ params, searchParams }: Props) {
   ]);
   const { latestDeal } = selected;
   const isDirect = latestDeal?.dealingType === "직거래";
+  const groupedTypes = latestDeal && latestDeal.dayCount > 1 ? [
+    latestDeal.directCount > 0 && `직거래 ${latestDeal.directCount}건`,
+    latestDeal.brokeredCount > 0 && `중개거래 ${latestDeal.brokeredCount}건`,
+  ].filter(Boolean).join(" · ") : "";
   const recentStart = trend.recent.from.slice(0, 7).replace("-", "");
   const medianIncomplete = trend.missingMonths.some((ym) => ym >= recentStart);
   const pageCount = Math.max(1, Math.ceil(history.totalCount / PAGE_SIZE));
@@ -92,15 +96,18 @@ export default async function ComplexPage({ params, searchParams }: Props) {
 
       <section className="card stats" aria-label="가격 요약">
         <div>
-          <p className="muted">최근 실거래 · 전용 {latestDeal ? `${latestDeal.areaM2}㎡` : formatAreaGroup(area)}</p>
+          <p className="muted">최근 실거래 · 전용 {latestDeal?.dayCount === 1 ? `${latestDeal.areaM2}㎡` : formatAreaGroup(area)}</p>
           {latestDeal ? (
             <>
-              <p className="hero">{formatAmount(latestDeal.amountManwon)}</p>
+              <p className="hero">{formatLatestDayPrice(latestDeal)}</p>
               <p className="muted">
-                {formatDate(latestDeal.dealDate)} 계약 ({formatElapsed(latestDeal.dealDate)}) · {formatFloor(latestDeal.floor)}
-                {latestDeal.dealingType && !isDirect && ` · ${latestDeal.dealingType}`}
+                {formatDate(latestDeal.dealDate)} 계약 ({formatElapsed(latestDeal.dealDate)})
+                {latestDeal.dayCount === 1 && ` · ${formatFloor(latestDeal.floor)}`}
+                {latestDeal.dayCount === 1 && latestDeal.dealingType && !isDirect && ` · ${latestDeal.dealingType}`}
               </p>
-              {isDirect && (
+              {latestDeal.dayCount > 1 ? (
+                groupedTypes && <p className="muted">{groupedTypes}</p>
+              ) : isDirect && (
                 <p className="muted"><span className="badge">직거래</span> 시장 가격과 다를 수 있습니다.</p>
               )}
             </>

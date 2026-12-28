@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { formatAreaGroup } from "../../src/area";
-import { compareCautions, compareHref, MAX_COMPARE, parseItems, pickArea, type CompareItem } from "../../src/compare";
+import { compareCautions, compareHref, comparePeriodStats, MAX_COMPARE, parseItems, pickArea, type CompareItem } from "../../src/compare";
 import { getPool } from "../../src/db";
-import { formatAmount, formatDate, formatElapsed, formatFloor, formatMonth } from "../../src/format";
+import { formatAmount, formatDate, formatElapsed, formatFloor, formatLatestDayPrice, formatMonth } from "../../src/format";
 import { isValidSearchQuery } from "../../src/http";
 import { findSimilar, getComplex, getTrend, searchComplexes } from "../../src/queries";
 import { AreaSelect } from "../area-select";
@@ -15,12 +15,16 @@ export const metadata: Metadata = { title: "단지 비교" };
 const SEARCH_LIMIT = 20;
 const SIMILAR_LIMIT = 5;
 
-async function loadEntry({ aptSeq, area }: CompareItem) {
+async function loadEntry({ aptSeq, area }: CompareItem, now: Date) {
   const complex = await getComplex(getPool(), aptSeq);
   const selected = complex && pickArea(complex.areas, area);
   if (!selected) return null;
-  const trend = await getTrend(getPool(), aptSeq, { area: selected.area, months: 12 });
-  return { ...complex, area: selected.area, latestDeal: selected.latestDeal, ...trend.recent, missingMonths: trend.missingMonths };
+  const trend = await getTrend(getPool(), aptSeq, { area: selected.area, months: 12, now });
+  return {
+    ...complex, area: selected.area, latestDeal: selected.latestDeal,
+    stats: comparePeriodStats(trend.recent, trend.missingMonths.length),
+    missingMonths: trend.missingMonths,
+  };
 }
 
 export default async function ComparePage({ searchParams }: {
@@ -30,16 +34,17 @@ export default async function ComparePage({ searchParams }: {
   const requested = parseItems(params.item);
   const query = [params.q].flat()[0]?.trim() ?? "";
   const valid = isValidSearchQuery(query);
+  const search = valid ? { q: query } : undefined;
 
+  const now = new Date();
   const [loaded, results] = await Promise.all([
-    Promise.all(requested.map(loadEntry)),
+    Promise.all(requested.map((item) => loadEntry(item, now))),
     valid ? searchComplexes(getPool(), query, SEARCH_LIMIT) : [],
   ]);
   const entries = loaded.filter((e) => e !== null);
   // 면적을 보정한 실제 선택값. 링크는 모두 이 값으로 만든다.
   const items: CompareItem[] = entries.map((e) => ({ aptSeq: e.aptSeq, area: e.area }));
   const cautions = compareCautions(entries);
-  const missing = [...new Set(entries.flatMap((e) => e.missingMonths))].sort();
   const full = entries.length >= MAX_COMPARE;
   const base = entries[0];
   const similar = !base || full || query ? [] : await findSimilar(getPool(), {
@@ -77,7 +82,7 @@ export default async function ComparePage({ searchParams }: {
                       options={e.areas.map((a) => ({
                         area: a.area,
                         count: a.tradeCount,
-                        href: compareHref(items.map((item, j) => (j === i ? { ...item, area: a.area } : item))),
+                        href: compareHref(items.map((item, j) => (j === i ? { ...item, area: a.area } : item)), search),
                       }))}
                     />
                   </td>
@@ -86,12 +91,10 @@ export default async function ComparePage({ searchParams }: {
               <tr>
                 <th scope="row">최근 실거래</th>
                 {entries.map((e, i) => (
-                  
                   <td key={i}>
-                    <strong>{e.latestDeal ? formatAmount(e.latestDeal.amountManwon) : "유효 거래 없음"}</strong>
-                    {e.latestDeal && <span className="muted">{e.latestDeal.areaM2}㎡</span>}
+                    <strong>{e.latestDeal ? formatLatestDayPrice(e.latestDeal) : "유효 거래 없음"}</strong>
+                    {e.latestDeal?.dayCount === 1 && <span className="muted">{e.latestDeal.areaM2}㎡</span>}
                   </td>
-                
                 ))}
               </tr>
               <tr>
@@ -109,21 +112,41 @@ export default async function ComparePage({ searchParams }: {
               </tr>
               <tr>
                 <th scope="row">층</th>
-                {entries.map((e, i) => <td key={i}>{e.latestDeal ? formatFloor(e.latestDeal.floor) : "–"}</td>)}
+                {entries.map((e, i) => (
+                  <td key={i}>
+                    {e.latestDeal && e.latestDeal.dayCount > 1
+                      ? <Link href={`/complexes/${encodeURIComponent(e.aptSeq)}?area=${e.area}#trades`}>거래별 층 보기</Link>
+                      : e.latestDeal ? formatFloor(e.latestDeal.floor) : "–"}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">수집 기간</th>
+                {entries.map((e, i) => (
+                  <td key={i}>
+                    {e.stats.coverage}
+                    {e.missingMonths.length > 0 && (
+                      <details>
+                        <summary>미수집 월</summary>
+                        {e.missingMonths.map(formatMonth).join(", ")}
+                      </details>
+                    )}
+                  </td>
+                ))}
               </tr>
               <tr>
                 <th scope="row">최근 12개월 거래</th>
-                {entries.map((e, i) => <td key={i}>{e.tradeCount}건</td>)}
+                {entries.map((e, i) => <td key={i}>{e.stats.trades}</td>)}
               </tr>
               <tr>
                 <th scope="row">최근 12개월 중위값</th>
-                {entries.map((e, i) => <td key={i}>{e.medianManwon === null ? "–" : formatAmount(e.medianManwon)}</td>)}
+                {entries.map((e, i) => <td key={i}>{e.stats.median}</td>)}
               </tr>
               <tr>
                 <td />
                 {entries.map((e, i) => (
                   <td key={i}>
-                    <Link href={compareHref(items.filter((_, j) => j !== i))} aria-label={`${e.name} 비교에서 빼기`}>빼기</Link>
+                    <Link href={compareHref(items.filter((_, j) => j !== i), search)} aria-label={`${e.name} 비교에서 빼기`}>빼기</Link>
                   </td>
                 ))}
               </tr>
@@ -132,12 +155,6 @@ export default async function ComparePage({ searchParams }: {
         </section>
       )}
       {cautions.map((c) => <p className="notice" key={c}>{c}</p>)}
-      {missing.length > 0 && (
-        <p className="notice muted">
-          최근 12개월 중 {missing.length}개월은 아직 수집하지 않아 거래 건수와 중위값이 불완전합니다. (
-          {missing.slice(0, 3).map(formatMonth).join(", ")}{missing.length > 3 && " 등"})
-        </p>
-      )}
 
       {full ? (
         <p className="muted" style={{ marginTop: 16 }}>{MAX_COMPARE}곳을 모두 골랐습니다. 다른 단지를 보려면 하나를 빼 주세요.</p>
@@ -170,7 +187,7 @@ export default async function ComparePage({ searchParams }: {
                       <div className="row">{text}<span className="muted">선택됨</span></div>
                     ) : (
                       // 첫 단지와 같은 면적을 요청하면 없을 때 가장 비슷한 면적이 선택된다
-                      <Link href={compareHref([...items, { aptSeq: c.aptSeq, area: items[0]?.area ?? null }])}>
+                      <Link href={compareHref([...items, { aptSeq: c.aptSeq, area: items[0]?.area ?? null }], search)}>
                         {text}<span className="price">추가</span><LinkPending />
                       </Link>
                     )}

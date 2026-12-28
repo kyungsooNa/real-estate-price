@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { WatchUpdate } from "../../src/queries";
-import { unseenEvents, type WatchItem } from "../../src/watchlist";
+import { isSame, watchParams, type WatchItem } from "../../src/watchlist";
 import { useWatchlist } from "./use-watchlist";
 
 interface Loaded {
@@ -21,11 +21,20 @@ interface WatchState {
   failed: boolean;
   /** 마지막 요청이 maxAgeMs보다 오래됐으면 다시 받는다. */
   refresh: (maxAgeMs: number) => void;
+  loadMore: (item: WatchItem, update: WatchUpdate, snapshot: Loaded) => Promise<void>;
 }
 
 const REOPENED_MS = 10 * 60_000;
-const Context = createContext<WatchState>({ items: null, key: "", data: null, failed: false, refresh: () => {} });
+const Context = createContext<WatchState>({
+  items: null, key: "", data: null, failed: false, refresh: () => {}, loadMore: async () => {},
+});
 export const useWatch = () => use(Context);
+
+async function fetchUpdates(params: string, signal?: AbortSignal): Promise<Omit<Loaded, "key">> {
+  const response = await fetch(`/api/watch?${params}`, { signal });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
 
 /** 메뉴, 홈, 관심 단지 화면이 같은 소식을 쓰도록 한 번만 받아 나눠 준다. 관심 단지가 없으면 요청하지 않는다. */
 export function WatchProvider({ children }: { children: ReactNode }) {
@@ -34,18 +43,15 @@ export function WatchProvider({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const requestedAt = useRef<number | null>(null);
-  const key = items?.map((i) => `${i.aptSeq}:${i.area}`).join(",") ?? "";
+  const key = watchParams(items ?? []).toString();
 
   useEffect(() => {
     if (!key) return;
     const controller = new AbortController();
     requestedAt.current = Date.now();
     setFailed(false);
-    fetch(`/api/watch?${new URLSearchParams(key.split(",").map((item) => ["item", item]))}`, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        setData({ key, ...(await response.json()) });
-      })
+    fetchUpdates(key, controller.signal)
+      .then((result) => { if (!controller.signal.aborted) setData({ key, ...result }); })
       .catch(() => !controller.signal.aborted && setFailed(true));
     return () => controller.abort();
   }, [key, attempt]);
@@ -61,13 +67,29 @@ export function WatchProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [refresh]);
 
-  return <Context value={{ items, key, data, failed, refresh }}>{children}</Context>;
+  async function loadMore(item: WatchItem, update: WatchUpdate, snapshot: Loaded) {
+    const before = update.events.at(-1)!.id;
+    const params = watchParams([item]);
+    params.set("cursor", String(snapshot.cursor));
+    params.set("before", String(before));
+    const { updates } = await fetchUpdates(params.toString());
+    const older = updates.find((row) => isSame(row, item))?.events;
+    if (!older?.length) throw new Error("이전 소식이 없습니다.");
+    setData((current) => {
+      if (!current || current.key !== snapshot.key || current.cursor !== snapshot.cursor) return current;
+      return { ...current, updates: current.updates.map((row) =>
+        isSame(row, item) && row.events.at(-1)?.id === before ? { ...row, events: [...row.events, ...older] } : row,
+      ) };
+    });
+  }
+
+  return <Context value={{ items, key, data, failed, refresh, loadMore }}>{children}</Context>;
 }
 
 /** 받지 못했으면 0이다. 메뉴와 홈은 이때 아무것도 표시하지 않고, 실패는 관심 단지 화면에서 알린다. */
 function useUnseenCount(): number {
-  const { items, data } = useWatch();
-  return items && data ? items.reduce((sum, item) => sum + unseenEvents(item, data.updates).length, 0) : 0;
+  const { key, data } = useWatch();
+  return data?.key === key ? data.updates.reduce((sum, row) => sum + row.unreadCount, 0) : 0;
 }
 
 export function WatchBadge() {

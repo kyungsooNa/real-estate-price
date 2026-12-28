@@ -49,7 +49,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
       {valid && results.length === 0 && (
         <p className="notice">‘{query}’에 맞는 단지가 없습니다. 단지명 일부나 동 이름으로 찾아보세요.</p>
       )}
-      {results.length > 0 && <ComplexList label="검색 결과" items={results} />}
+      {results.length > 0 && <ComplexList label="검색 결과" items={results} compareQuery={query} />}
       {results.length === LIMIT && <p className="muted">앞의 {LIMIT}개만 표시했습니다. 검색어를 더 자세히 입력해 보세요.</p>}
 
       {!query && <WatchNotice />}

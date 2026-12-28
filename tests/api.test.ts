@@ -79,9 +79,11 @@ test.each([
 test("단지 상세: 전용면적별 유효 거래 수와 최근 실거래", async () => {
   const { body } = await get(detail);
   expect(body).toMatchObject({ aptSeq: "A", name: "래미안 샘플" });
-  expect(body.areas).toEqual([
-    { area: 59, exactAreas: [59.9], tradeCount: 1, latestDeal: { dealDate: "2024-06-13", areaM2: 59.9, amountManwon: 70000, floor: 7, dealingType: "중개거래" } },
-    { area: 84, exactAreas: [84.97], tradeCount: 5, latestDeal: { dealDate: "2024-06-11", areaM2: 84.97, amountManwon: 130000, floor: 7, dealingType: "중개거래" } },
+  expect(body.areas).toMatchObject([
+    { area: 59, exactAreas: [59.9], tradeCount: 1, latestDeal: { dealDate: "2024-06-13", areaM2: 59.9, amountManwon: 70000, floor: 7,
+      dealingType: "중개거래", dayCount: 1, minAmountManwon: 70000, maxAmountManwon: 70000 } },
+    { area: 84, exactAreas: [84.97], tradeCount: 5, latestDeal: { dealDate: "2024-06-11", areaM2: 84.97, amountManwon: 130000, floor: 7,
+      dealingType: "중개거래", dayCount: 1, minAmountManwon: 130000, maxAmountManwon: 130000 } },
     { area: 120, exactAreas: [120], tradeCount: 0, latestDeal: null },
   ]);
 });
@@ -201,4 +203,22 @@ test("연도별 중위값은 36개월 안의 유효 거래만 세고, 덜 채워
     [2021, 7, 12, 0, null], [2022, 1, 12, 2, 200000], [2023, 1, 12, 0, null], [2024, 1, 6, 1, 200000],
   ]);
   expect(yearly.slice(0, 3).map((y) => y.missingMonths)).toEqual([6, 11, 10]);
+});
+
+test("단지 상세: 같은 ㎡대의 최근 유효 계약일에 12억과 13억이 각각 한 건이다", async () => {
+  const a = { aptSeq: "RANGE" };
+  await save("202407", [
+    { ...a, dealDay: "9", dealAmount: "90,000" },
+    { ...a, dealDay: "10", dealAmount: "120,000", floor: "3" },
+    { ...a, dealDay: "10", dealAmount: "130,000", excluUseAr: "84.92", floor: "9", dealingGbn: "직거래" },
+    { ...a, dealDay: "10", dealAmount: "150,000", cdealType: "O" },
+    { ...a, dealDay: "11", dealAmount: "160,000", cdealType: "O" },
+    { ...a, dealDay: "11", dealAmount: "80,000", excluUseAr: "59.9" },
+  ]);
+  const { body } = await get(detail, "", a.aptSeq);
+  expect(body.areas).toMatchObject([
+    { area: 59, latestDeal: { dealDate: "2024-07-11", dayCount: 1, minAmountManwon: 80000, maxAmountManwon: 80000 } },
+    { area: 84, exactAreas: [84.92, 84.97], latestDeal: { dealDate: "2024-07-10", dayCount: 2,
+      minAmountManwon: 120000, maxAmountManwon: 130000, directCount: 1, brokeredCount: 1 } },
+  ]);
 });

@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { replaceMonth } from "../src/collector/store";
-import { compareCautions, compareHref, parseItems, pickArea } from "../src/compare";
+import { compareCautions, compareHref, comparePeriodStats, parseItems, pickArea } from "../src/compare";
 import { formatElapsed } from "../src/format";
 import { parseTrade } from "../src/molit/parse";
 import { findSimilar } from "../src/queries";
@@ -11,6 +11,16 @@ import { item } from "./helpers";
 const area = (area: number, tradeCount: number) => ({ area, exactAreas: [area], tradeCount, latestDeal: null });
 const entry = (areaM2: number, dealDate: string | null) => ({
   area: Math.trunc(areaM2), latestDeal: dealDate ? { dealDate, areaM2, amountManwon: 1, floor: 1 } : null,
+});
+
+test.each([
+  [12, 0, null, "12개월 중 0개월 수집", "자료 없음", "자료 없음"],
+  [4, 0, null, "12개월 중 8개월 수집", "수집분 0건", "–"],
+  [4, 2, 125000, "12개월 중 8개월 수집", "수집분 2건", "수집분 12억 5,000만원"],
+  [0, 0, null, "12개월 중 12개월 수집", "0건", "–"],
+  [0, 2, 125000, "12개월 중 12개월 수집", "2건", "12억 5,000만원"],
+] as const)("비교표: 미수집 %i개월, 유효 거래 %i건", (missing, tradeCount, medianManwon, coverage, trades, median) => {
+  expect(comparePeriodStats({ months: 12, tradeCount, medianManwon }, missing)).toEqual({ coverage, trades, median });
 });
 
 test("비교 목록을 주소와 주고받고, 잘못된 값·중복·초과분은 버린다", () => {
