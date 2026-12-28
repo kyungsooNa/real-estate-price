@@ -23,13 +23,15 @@ export async function findShapefiles(dir: string): Promise<string[]> {
   return files.filter((f) => /\.shp$/i.test(f)).sort().map((f) => path.join(dir, f));
 }
 
-/** 단지마다 가장 최근 거래의 지번 코드로 PNU를 만든다. */
+/** 단지의 소속 구에서 신고된 가장 최근 거래의 지번 코드로 PNU를 만든다. */
 export async function listComplexPnus(pool: pg.Pool): Promise<Omit<Located, "point">[]> {
-  const { rows } = await pool.query<{ aptSeq: string; name: string; umdName: string; jibun: string | null; raw: RawItem }>(
-    `SELECT DISTINCT ON (c.apt_seq) c.apt_seq AS "aptSeq", c.name, c.umd_nm AS "umdName", c.jibun, t.raw
-     FROM complexes c JOIN trades t USING (apt_seq) ORDER BY c.apt_seq, t.deal_date DESC, t.id DESC`,
+  const { rows } = await pool.query<{ aptSeq: string; name: string; umdName: string; jibun: string | null; raw: RawItem | null }>(
+    `SELECT DISTINCT ON (c.apt_seq) c.apt_seq AS "aptSeq", c.name, c.umd_nm AS "umdName", c.jibun,
+            CASE WHEN t.sgg_cd = c.sgg_cd THEN t.raw END AS raw
+     FROM complexes c JOIN trades t USING (apt_seq)
+     ORDER BY c.apt_seq, (t.sgg_cd = c.sgg_cd) DESC, t.deal_date DESC, t.id DESC`,
   );
-  return rows.map(({ raw, ...complex }) => ({ ...complex, pnu: toPnu(raw) }));
+  return rows.map(({ raw, ...complex }) => ({ ...complex, pnu: raw ? toPnu(raw) : null }));
 }
 
 /** 필요한 PNU의 필지만 찾아 위경도로 바꾼다. 파일이 커도 한 건씩 읽는다. */

@@ -107,6 +107,20 @@ test("ㄷ자 필지도 필지 안쪽 점을 쓴다", async () => {
   expect(x < 10 || y < 10 || y > 90).toBe(true);
 });
 
+test("다른 구가 같은 단지 일련번호로 신고해도 단지의 소속 구에서 좌표를 찾는다", async () => {
+  const aptSeq = "11320-87";
+  const save = (sggCd: string, month: string, aptNm: string) => replaceMonth(pool, sggCd, `2024${month}`, [
+    parseTrade(item({ aptSeq, aptNm, sggCd, dealMonth: month, umdCd: "10800", landCd: "1", bonbun: "0642", bubun: "0000" }), sggCd, `2024${month}`),
+  ]);
+  await save("11305", "03", "구가 잘못 신고된 단지");
+  await save("11320", "02", "현대성우");
+  await save("11305", "04", "구가 잘못 신고된 단지");
+  const { rows } = await pool.query("SELECT sgg_cd, name FROM complexes WHERE apt_seq = $1", [aptSeq]);
+  expect(rows).toEqual([{ sgg_cd: "11320", name: "현대성우" }]);
+  expect((await listComplexPnus(pool)).find((c) => c.aptSeq === aptSeq))
+    .toMatchObject({ pnu: "1132010800106420000" });
+});
+
 test("필요한 파일이나 항목이 없거나 좌표계가 불확실하면 추측하지 않는다", async () => {
   const data = shapefile([{ pnu: PNU.a, ring: square(200000, 600000, 10) }]);
   await expect(locateParcels(await write("noprj", data, null), new Set())).rejects.toThrow("noprj.prj 파일이 없습니다");
