@@ -6,6 +6,9 @@ next-env.d.ts
 .env.*
 !.env.example
 
+# 빌드할 때 복사하는 지도 worker
+/public/maplibre/
+
 # 내려받은 연속지적도
 /data/
 

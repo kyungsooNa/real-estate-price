@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { monthTicks, niceTicks } from "../src/chart-scale";
-import { formatAmount } from "../src/format";
+import { formatAmount, formatShortAmount } from "../src/format";
 
 test.each([[9500, "9,500만원"], [10000, "1억원"], [115000, "11억 5,000만원"], [100050, "10억 50만원"]])(
   "금액 %i", (value, expected) => expect(formatAmount(value)).toBe(expected),
@@ -22,3 +22,7 @@ test("월 눈금은 너비에 맞춰 간격을 넓힌다", () => {
   expect(monthTicks("2023-07-01", "2024-06-15", 4)).toEqual(["2023-07-01", "2023-10-01", "2024-01-01", "2024-04-01"]);
   expect(monthTicks("2021-07-01", "2024-06-15", 4)).toEqual(["2022-01-01", "2023-01-01", "2024-01-01"]);
 });
+
+test.each([[9500, "9,500만"], [149500, "14.95억"], [150000, "15억"], [1234500, "123.45억"]])(
+  "짧은 금액 %i", (value, expected) => expect(formatShortAmount(value)).toBe(expected),
+);

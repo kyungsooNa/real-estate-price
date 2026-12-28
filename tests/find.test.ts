@@ -3,7 +3,8 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { replaceMonth } from "../src/collector/store";
 import { AREA_BANDS, parseFind } from "../src/find";
 import { parseTrade, type RawItem } from "../src/molit/parse";
-import { findTrades, listNeighborhoods, type TradeFilter } from "../src/queries";
+import { clusterByScreen } from "../src/map-cluster";
+import { findTrades, getLocations, hasLocations, listNeighborhoods, type TradeFilter } from "../src/queries";
 import { createTestDb } from "./db";
 import { item } from "./helpers";
 
@@ -95,4 +96,21 @@ test.each([{ max: "abc" }, { max: "-1" }, { max: "1e2" }, { min: "16", max: "15"
 
 test("면적 구간은 빈틈없이 이어진다", () => {
   AREA_BANDS.slice(1).forEach((band, i) => expect(band.min).toBe(AREA_BANDS[i]!.max));
+});
+
+test("좌표는 요청한 순서로 주고, 저장 전이나 테이블이 없으면 지도를 쓰지 않는다", async () => {
+  expect(await hasLocations(pool)).toBe(false);
+  await pool.query("INSERT INTO complex_locations VALUES ('IN', '1', 127.1, 37.5), ('UP', '2', 127.2, 37.4)");
+  expect(await hasLocations(pool)).toBe(true);
+  expect(await getLocations(pool, ["UP", "CHEAP", "IN"])).toEqual([
+    { aptSeq: "UP", lng: 127.2, lat: 37.4 }, { aptSeq: "IN", lng: 127.1, lat: 37.5 },
+  ]);
+  await pool.query("DROP TABLE complex_locations");
+  expect(await hasLocations(pool)).toBe(false);
+});
+
+test("화면에서 겹치는 표지만 모은다", () => {
+  const at = (x: number, y: number) => ({ x, y });
+  const [a, b, c, d] = [at(0, 0), at(40, 10), at(40, 60), at(200, 0)];
+  expect(clusterByScreen([a, b, c, d], (p) => p).map((g) => g.members)).toEqual([[a, b], [c], [d]]);
 });

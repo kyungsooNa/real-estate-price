@@ -46,6 +46,11 @@ jobs:
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
           SGG: ${{ inputs.sgg || '11680' }}
           MONTHS: ${{ inputs.months || (github.event.schedule == '37 20 1 * *' && '36' || '3') }}
+      - name: 면적 분포 확인
+        if: github.event_name == 'workflow_dispatch'
+        run: npm run areas
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
       - name: 실패 알림
         if: failure()
         run: bash scripts/notify-failure.sh

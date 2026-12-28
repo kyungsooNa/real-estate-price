@@ -285,6 +285,29 @@ export async function findTrades(
   };
 }
 
+export interface Location {
+  aptSeq: string;
+  lng: number;
+  lat: number;
+}
+
+/** 저장된 단지 위치. 좌표를 찾지 못한 단지는 빠진다. */
+export async function getLocations(pool: pg.Pool, aptSeqs: string[]): Promise<Location[]> {
+  const { rows } = await pool.query<Location>(
+    `SELECT apt_seq AS "aptSeq", lng, lat FROM complex_locations
+     WHERE apt_seq = ANY ($1::text[]) ORDER BY array_position($1::text[], apt_seq)`,
+    [aptSeqs],
+  );
+  return rows;
+}
+
+/** 좌표를 저장하기 전에는 지도를 권하지 않기 위해 확인한다. 테이블이 아직 없는 DB에서도 화면이 열려야 한다. */
+export async function hasLocations(pool: pg.Pool): Promise<boolean> {
+  const { rows } = await pool.query<{ exists: boolean }>("SELECT to_regclass('complex_locations') IS NOT NULL AS exists");
+  if (!rows[0]!.exists) return false;
+  return (await pool.query("SELECT 1 FROM complex_locations LIMIT 1")).rows.length > 0;
+}
+
 export interface SimilarArea extends Complex {
   /** 면적 묶음 */
   area: number;
