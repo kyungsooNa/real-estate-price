@@ -72,11 +72,43 @@ test("기존 데이터가 있는 달의 0건 응답은 명시적으로 허용해
   expect(await amounts()).toHaveLength(0);
 });
 
+test("성공 기록 저장 실패는 거래와 변경 소식까지 롤백하고 재시도 때 한 번만 반영한다", async () => {
+  const original = item({ dealAmount: "100" });
+  const updated = { "202401": [original, item({ dealAmount: "200" })] };
+  await collect({ "202401": [original] });
+  const month = () => pool.query("SELECT * FROM collected_months").then((result) => result.rows);
+  const before = await month();
+  await pool.query("ALTER TABLE collection_runs ADD CONSTRAINT reject_test_success CHECK (status <> 'success' OR trade_count <> 2)");
+  try {
+    expect((await collect(updated)).failed).toEqual(["202401"]);
+    expect(await amounts()).toEqual([100]);
+    expect(await month()).toEqual(before);
+    expect((await pool.query("SELECT id FROM trade_events")).rowCount).toBe(0);
+  } finally {
+    await pool.query("ALTER TABLE collection_runs DROP CONSTRAINT reject_test_success");
+  }
+  expect((await collect(updated)).succeeded).toEqual(["202401"]);
+  expect(await amounts()).toEqual([100, 200]);
+  expect((await pool.query("SELECT amount_manwon FROM trade_events")).rows).toEqual([{ amount_manwon: 200 }]);
+  expect((await pool.query("SELECT status, previous_count FROM collection_runs ORDER BY id")).rows).toEqual([
+    { status: "success", previous_count: null }, { status: "failed", previous_count: null }, { status: "success", previous_count: 1 },
+  ]);
+});
+
 test("한도 초과면 남은 달을 호출하지 않는다", async () => {
   const summary = await collect({}, {
     months: ["202403", "202402", "202401"], intercept: () => new Response(gatewayErrorXml("22", "LIMITED")),
   });
   expect(summary).toEqual({ succeeded: [], failed: ["202403"], skipped: ["202402", "202401"] });
+});
+
+test("성공 후 출력이 실패해도 같은 시도를 수집 실패로 기록하지 않는다", async () => {
+  await expect(collectMonths(pool, "11680", ["202401"], {
+    serviceKey: "k", fetch: fakeApi({ "202401": [item()] }),
+    log: (line) => { if (line.startsWith("202401 성공")) throw new Error("로그 출력 실패"); },
+  })).rejects.toThrow("로그 출력 실패");
+  expect((await pool.query("SELECT status FROM collection_runs")).rows).toEqual([{ status: "success" }]);
+  expect(await amounts()).toEqual([115000]);
 });
 
 test("이름이 같아도 단지를 구분하고, 과거 월이 최신 단지명을 덮어쓰지 않는다", async () => {
