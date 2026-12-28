@@ -52,6 +52,11 @@ p { margin: 0; }
 .chips a[aria-current] .pending { background: var(--accent-text); }
 @keyframes pending { from { opacity: 0.25; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .pending[data-pending] { animation: none; opacity: 1; } }
+.count {
+  position: absolute; top: 0; right: -10px; min-width: 18px; padding: 0 5px; border-radius: 9px; text-align: center;
+  background: var(--accent); color: var(--accent-text); font-size: 0.6875rem; font-weight: 700; line-height: 18px;
+}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .muted { color: var(--text-2); font-size: 0.875rem; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 16px; }
 .search { display: flex; gap: 8px; margin: 16px 0 8px; }

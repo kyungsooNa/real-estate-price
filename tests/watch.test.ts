@@ -5,7 +5,7 @@ import { diffTrades, type TradeSnapshot } from "../src/collector/diff";
 import { replaceMonth } from "../src/collector/store";
 import { getPool } from "../src/db";
 import { parseTrade, type RawItem } from "../src/molit/parse";
-import { parseWatchlist } from "../src/watchlist";
+import { parseWatchlist, unseenEvents } from "../src/watchlist";
 import { createTestDb } from "./db";
 import { item } from "./helpers";
 
@@ -60,6 +60,8 @@ test("관심 단지의 해당 면적 소식만 최신순으로 준다", async ()
   expect(cursor).toBe(3);
   expect(updates.map((u: { aptSeq: string }) => u.aptSeq).sort()).toEqual(["A", "B"]);
   const a = updates.find((u: { aptSeq: string }) => u.aptSeq === "A");
+  const unseen = (seen: number, area = 84) => unseenEvents({ aptSeq: "A", area, seen }, updates).length;
+  expect([unseen(0), unseen(a.events[1].id), unseen(cursor), unseen(0, 59)]).toEqual([2, 1, 0, 0]);
   expect(a.latestDeal.amountManwon).toBe(200);
   expect(a.events.map((e: { type: string }) => e.type).sort()).toEqual(["cancelled", "new"]);
   expect(a.events[0].id).toBeGreaterThan(a.events[1].id);

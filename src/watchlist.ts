@@ -1,4 +1,5 @@
 import { toAreaGroup } from "./area";
+import type { WatchEvent, WatchUpdate } from "./queries";
 
 export const MAX_WATCH = 20;
 
@@ -34,3 +35,8 @@ export function parseWatchlist(json: string | null): WatchItem[] {
 
 export const isSame = (a: { aptSeq: string; area: number }, b: { aptSeq: string; area: number }) =>
   a.aptSeq === b.aptSeq && a.area === b.area;
+
+/** 마지막으로 확인한 뒤에 생긴 소식 */
+export function unseenEvents(item: WatchItem, updates: WatchUpdate[]): WatchEvent[] {
+  return updates.find((u) => isSame(item, u))?.events.filter((e) => e.id > item.seen) ?? [];
+}
