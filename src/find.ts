@@ -5,9 +5,9 @@ export const PERIODS = [3, 6, 12, 36];
 /** 겹치지 않는 전용면적 구간(이상~미만). 흔한 59·74·84㎡가 구간 가운데에 오도록 나눴다. */
 export const AREA_BANDS = [
   { key: "50", label: "50㎡ 미만", min: 0, max: 50 },
-  { key: "59", label: "59㎡대 (50~70)", min: 50, max: 70 },
-  { key: "74", label: "74㎡대 (70~80)", min: 70, max: 80 },
-  { key: "84", label: "84㎡대 (80~90)", min: 80, max: 90 },
+  { key: "59", label: "59㎡ 안팎 (50~70)", min: 50, max: 70 },
+  { key: "74", label: "74㎡ 안팎 (70~80)", min: 70, max: 80 },
+  { key: "84", label: "84㎡ 안팎 (80~90)", min: 80, max: 90 },
   { key: "101", label: "90~120㎡", min: 90, max: 120 },
   { key: "120", label: "120㎡ 이상", min: 120, max: null },
 ];
