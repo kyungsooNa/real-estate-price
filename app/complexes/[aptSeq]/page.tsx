@@ -69,7 +69,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
     `/complexes/${encodeURIComponent(complex.aptSeq)}?${new URLSearchParams({ area: String(area), months: String(months), ...next })}`;
 
   return (
-    <main>
+    <main className="wide">
       <h1><ComplexName name={complex.name} /></h1>
       <p className="muted">
         {complex.umdName} {complex.jibun}
@@ -95,124 +95,129 @@ export default async function ComplexPage({ params, searchParams }: Props) {
         </nav>
       )}
 
-      <section className="card stats" aria-label="가격 요약">
+      <div className="columns">
         <div>
-          <p className="muted">최근 실거래 · 전용 {latestDeal?.dayCount === 1 ? `${latestDeal.areaM2}㎡` : formatAreaGroup(area)}</p>
-          {latestDeal ? (
-            <>
-              <p className="hero">{formatLatestDayPrice(latestDeal)}</p>
-              <p className="muted">
-                {formatDate(latestDeal.dealDate)} 계약 ({formatElapsed(latestDeal.dealDate)})
-                {latestDeal.dayCount === 1 && ` · ${formatFloor(latestDeal.floor)}`}
-                {latestDeal.dayCount === 1 && latestDeal.dealingType && !isDirect && ` · ${latestDeal.dealingType}`}
-              </p>
-              {latestDeal.dayCount > 1 ? (
-                groupedTypes && <p className="muted">{groupedTypes}</p>
-              ) : isDirect && (
-                <p className="muted"><span className="badge">직거래</span> 시장 가격과 다를 수 있습니다.</p>
-              )}
-            </>
-          ) : (
-            <p className="hero">유효 거래 없음</p>
-          )}
-        </div>
-        <div>
-          <p className="muted">중위값</p>
-          <p className="value">{trend.recent.medianManwon === null ? "–" : formatAmount(trend.recent.medianManwon)}</p>
-          <p className="muted">최근 12개월 · {trend.recent.tradeCount}건</p>
-        </div>
-      </section>
-
-      <p className="actions">
-        <WatchButton key={`${complex.aptSeq}:${area}`} aptSeq={complex.aptSeq} area={area} cursor={cursor} />
-        <Link href={compareHref([{ aptSeq: complex.aptSeq, area }])}>다른 단지와 비교하기</Link>
-      </p>
-
-      {trend.missingMonths.length > 0 && (
-        <p className="notice muted">
-          아직 수집하지 않은 계약월이 {trend.missingMonths.length}개월 있어 {medianIncomplete ? "추이와 중위값이" : "추이가"}{" "}
-          불완전할 수 있습니다. (
-          {trend.missingMonths.slice(0, 3).map(formatMonth).join(", ")}
-          {trend.missingMonths.length > 3 && " 등"})
-        </p>
-      )}
-
-      <section className="card">
-        <div className="section-head">
-          <h2>실거래가 추이</h2>
-          <nav className="chips" aria-label="조회 기간">
-            {RANGES.map((r) => (
-              <Link key={r.months} href={href({ months: r.months })} aria-current={r.months === months || undefined} scroll={false}>
-                {r.label}<LinkPending />
-              </Link>
-            ))}
-          </nav>
-        </div>
-        <TradeChart key={`${area}-${months}`} trend={trend} />
-        <p className="muted">신고 기한이 계약 후 30일이라, 최근 한 달의 거래는 더 늘어날 수 있습니다.</p>
-      </section>
-
-      <section className="card">
-        <h2>연도별 중위값</h2>
-        <p className="muted">전용 {formatAreaGroup(area)} · 최근 36개월</p>
-        <table className="yearly">
-          <thead>
-            <tr><th>계약 연도</th><th>중위값</th><th>거래</th></tr>
-          </thead>
-          <tbody>
-            {yearly.map((y) => (
-              <tr key={y.year}>
-                <td>{y.year}{yearNote(y) && <span className="muted note">{yearNote(y)}</span>}</td>
-                <td>{y.medianManwon === null ? "–" : formatAmount(y.medianManwon)}</td>
-                <td>{y.tradeCount}건</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="muted" style={{ marginTop: 8 }}>
-          해마다 거래된 층과 동이 달라 차이를 그대로 상승률로 보기 어렵습니다. 거래가 적은 해는 한두 건에 크게 달라집니다.
-        </p>
-      </section>
-
-      <section className="card" id="trades">
-        <h2>거래 내역</h2>
-        <p className="muted">
-          전용 {formatAreaGroup(area)} 전체 {history.totalCount}건 (해제 포함)
-          {mixed && ` · ${selected.exactAreas.map((a) => `${a}㎡`).join(", ")}를 함께 봅니다.`}
-        </p>
-        <table className="trades">
-          <thead>
-            <tr><th>계약일</th><th>금액</th><th>층</th><th>거래 유형</th></tr>
-          </thead>
-          <tbody>
-            {history.trades.map((t, i) => (
-              <tr key={i} className={t.isCancelled ? "cancelled" : undefined}>
-                <td>{formatDate(t.dealDate)}</td>
-                <td>
-                  {t.isCancelled ? (
-                    <>
-                      <s>{formatAmount(t.amountManwon)}</s>
-                      <span className="badge">해제{t.cancelledOn && ` ${formatDate(t.cancelledOn)}`}</span>
-                    </>
-                  ) : (
-                    formatAmount(t.amountManwon)
+          <section className="card stats" aria-label="가격 요약">
+            <div>
+              <p className="muted">최근 실거래 · 전용 {latestDeal?.dayCount === 1 ? `${latestDeal.areaM2}㎡` : formatAreaGroup(area)}</p>
+              {latestDeal ? (
+                <>
+                  <p className="hero">{formatLatestDayPrice(latestDeal)}</p>
+                  <p className="muted">
+                    {formatDate(latestDeal.dealDate)} 계약 ({formatElapsed(latestDeal.dealDate)})
+                    {latestDeal.dayCount === 1 && ` · ${formatFloor(latestDeal.floor)}`}
+                    {latestDeal.dayCount === 1 && latestDeal.dealingType && !isDirect && ` · ${latestDeal.dealingType}`}
+                  </p>
+                  {latestDeal.dayCount > 1 ? (
+                    groupedTypes && <p className="muted">{groupedTypes}</p>
+                  ) : isDirect && (
+                    <p className="muted"><span className="badge">직거래</span> 시장 가격과 다를 수 있습니다.</p>
                   )}
-                  {mixed && <span className="muted area">{t.areaM2}㎡</span>}
-                </td>
-                <td>{t.floor ?? "–"}</td>
-                <td>{t.dealingType ?? "–"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {pageCount > 1 && (
-          <nav className="pager" aria-label="거래 내역 페이지">
-            {page > 1 ? <Link href={`${href({ page: Math.min(page - 1, pageCount) })}#trades`}>이전</Link> : <span />}
-            <span className="muted">{page} / {pageCount}</span>
-            {page < pageCount ? <Link href={`${href({ page: page + 1 })}#trades`}>다음</Link> : <span />}
-          </nav>
-        )}
-      </section>
+                </>
+              ) : (
+                <p className="hero">유효 거래 없음</p>
+              )}
+            </div>
+            <div>
+              <p className="muted">중위값</p>
+              <p className="value">{trend.recent.medianManwon === null ? "–" : formatAmount(trend.recent.medianManwon)}</p>
+              <p className="muted">최근 12개월 · {trend.recent.tradeCount}건</p>
+            </div>
+          </section>
+
+          <p className="actions">
+            <WatchButton key={`${complex.aptSeq}:${area}`} aptSeq={complex.aptSeq} area={area} cursor={cursor} />
+            <Link href={compareHref([{ aptSeq: complex.aptSeq, area }])}>다른 단지와 비교하기</Link>
+          </p>
+
+          {trend.missingMonths.length > 0 && (
+            <p className="notice muted">
+              아직 수집하지 않은 계약월이 {trend.missingMonths.length}개월 있어 {medianIncomplete ? "추이와 중위값이" : "추이가"}{" "}
+              불완전할 수 있습니다. (
+              {trend.missingMonths.slice(0, 3).map(formatMonth).join(", ")}
+              {trend.missingMonths.length > 3 && " 등"})
+            </p>
+          )}
+
+          <section className="card">
+            <div className="section-head">
+              <h2>실거래가 추이</h2>
+              <nav className="chips" aria-label="조회 기간">
+                {RANGES.map((r) => (
+                  <Link key={r.months} href={href({ months: r.months })} aria-current={r.months === months || undefined} scroll={false}>
+                    {r.label}<LinkPending />
+                  </Link>
+                ))}
+              </nav>
+            </div>
+            <TradeChart key={`${area}-${months}`} trend={trend} />
+            <p className="muted">신고 기한이 계약 후 30일이라, 최근 한 달의 거래는 더 늘어날 수 있습니다.</p>
+          </section>
+
+          <section className="card">
+            <h2>연도별 중위값</h2>
+            <p className="muted">전용 {formatAreaGroup(area)} · 최근 36개월</p>
+            <table className="yearly">
+              <thead>
+                <tr><th>계약 연도</th><th>중위값</th><th>거래</th></tr>
+              </thead>
+              <tbody>
+                {yearly.map((y) => (
+                  <tr key={y.year}>
+                    <td>{y.year}{yearNote(y) && <span className="muted note">{yearNote(y)}</span>}</td>
+                    <td>{y.medianManwon === null ? "–" : formatAmount(y.medianManwon)}</td>
+                    <td>{y.tradeCount}건</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="muted" style={{ marginTop: 8 }}>
+              해마다 거래된 층과 동이 달라 차이를 그대로 상승률로 보기 어렵습니다. 거래가 적은 해는 한두 건에 크게 달라집니다.
+            </p>
+          </section>
+
+        </div>
+
+        <section className="card" id="trades">
+          <h2>거래 내역</h2>
+          <p className="muted">
+            전용 {formatAreaGroup(area)} 전체 {history.totalCount}건 (해제 포함)
+            {mixed && ` · ${selected.exactAreas.map((a) => `${a}㎡`).join(", ")}를 함께 봅니다.`}
+          </p>
+          <table className="trades">
+            <thead>
+              <tr><th>계약일</th><th>금액</th><th>층</th><th>거래 유형</th></tr>
+            </thead>
+            <tbody>
+              {history.trades.map((t, i) => (
+                <tr key={i} className={t.isCancelled ? "cancelled" : undefined}>
+                  <td>{formatDate(t.dealDate)}</td>
+                  <td>
+                    {t.isCancelled ? (
+                      <>
+                        <s>{formatAmount(t.amountManwon)}</s>
+                        <span className="badge">해제{t.cancelledOn && ` ${formatDate(t.cancelledOn)}`}</span>
+                      </>
+                    ) : (
+                      formatAmount(t.amountManwon)
+                    )}
+                    {mixed && <span className="muted area">{t.areaM2}㎡</span>}
+                  </td>
+                  <td>{t.floor ?? "–"}</td>
+                  <td>{t.dealingType ?? "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {pageCount > 1 && (
+            <nav className="pager" aria-label="거래 내역 페이지">
+              {page > 1 ? <Link href={`${href({ page: Math.min(page - 1, pageCount) })}#trades`}>이전</Link> : <span />}
+              <span className="muted">{page} / {pageCount}</span>
+              {page < pageCount ? <Link href={`${href({ page: page + 1 })}#trades`}>다음</Link> : <span />}
+            </nav>
+          )}
+        </section>
+      </div>
       <p className="muted" style={{ marginTop: 16 }}>
         국토교통부 실거래가 공개 자료 기준입니다. 이후 정정이나 해제로 내용이 바뀔 수 있습니다.
       </p>

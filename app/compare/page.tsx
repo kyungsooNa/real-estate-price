@@ -79,6 +79,7 @@ export default async function ComparePage({ searchParams }: {
                 {entries.map((e, i) => (
                   <td key={i}>
                     <AreaSelect
+                      compact
                       label={`${e.name} 전용면적`} value={e.area}
                       options={e.areas.map((a) => ({
                         area: a.area,

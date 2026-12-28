@@ -4,9 +4,11 @@ import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
 import { formatAreaGroup } from "../src/area";
 
-export function AreaSelect({ label, value, options }: {
+export function AreaSelect({ label, value, options, compact = false }: {
   label: string;
   value: number;
+  /** 좁은 칸에서 건수가 잘리지 않게, 고른 면적에는 건수를 붙이지 않는다. */
+  compact?: boolean;
   options: { area: number; count: number; href: string }[];
 }) {
   const router = useRouter();
@@ -24,7 +26,7 @@ export function AreaSelect({ label, value, options }: {
       }}
     >
       {options.map((o) => (
-        <option key={o.area} value={o.area}>{formatAreaGroup(o.area)} ({o.count})</option>
+        <option key={o.area} value={o.area}>{formatAreaGroup(o.area)}{!(compact && o.area === shown) && ` (${o.count})`}</option>
       ))}
     </select>
   );
