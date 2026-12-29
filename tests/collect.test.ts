@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { collectMonths } from "../src/collector/collect";
-import { getCollectionStatus } from "../src/collector/status";
+import { getCollectionStatus, summarizeStatus, type MonthStatus } from "../src/collector/status";
 import type { RawItem } from "../src/molit/parse";
 import { createTestDb } from "./db";
 import { fakeApi, gatewayErrorXml, item } from "./helpers";
@@ -52,6 +52,28 @@ test("수집 현황: 같은 계약월의 지역을 구분하고 0건 성공과 �
   const [legacy, latest] = await getCollectionStatus(pool);
   expect(legacy).toMatchObject({ sggCd: "11650", tradeCount: 3, lastSuccessAt: expect.any(Date), latestResult: null, finishedAt: null });
   expect(latest).toMatchObject({ sggCd: "11680", tradeCount: 0, lastSuccessAt: expect.any(Date), latestResult: "success", finishedAt: latest?.lastSuccessAt });
+});
+
+test("수집 현황 요약: 구별로 기간·빠진 달·실패한 달을 모으고, 확인할 구를 앞에 둔다", () => {
+  const at = (day: number) => new Date(Date.UTC(2026, 11, day));
+  const ok = (sggCd: string, dealYm: string, day: number): MonthStatus =>
+    ({ sggCd, dealYm, tradeCount: 10, cancelledCount: 1, lastSuccessAt: at(day), latestResult: "success", finishedAt: at(day) });
+  const failed = (row: MonthStatus): MonthStatus => ({ ...row, latestResult: "failed" });
+  const never = (sggCd: string, dealYm: string): MonthStatus =>
+    ({ sggCd, dealYm, tradeCount: null, cancelledCount: null, lastSuccessAt: null, latestResult: "failed", finishedAt: at(9) });
+
+  expect(summarizeStatus([
+    ok("11110", "202511", 1), ok("11110", "202512", 5), ok("11110", "202601", 3), ok("11110", "202602", 2),
+    ok("11380", "202511", 1), ok("11380", "202601", 2), // 202512가 비고, 다른 구보다 한 달 늦다
+    never("11650", "202602"),
+    failed(ok("11680", "202602", 4)), // 전에 성공한 달을 다시 받다가 실패
+  ])).toEqual([
+    { sggCd: "11380", from: "202511", to: "202601", collectedMonths: 2, tradeCount: 20, missingMonths: ["202602", "202512"], failedMonths: [], lastSuccessAt: at(2) },
+    { sggCd: "11650", from: null, to: null, collectedMonths: 0, tradeCount: 0, missingMonths: [], failedMonths: ["202602"], lastSuccessAt: null },
+    { sggCd: "11680", from: "202602", to: "202602", collectedMonths: 1, tradeCount: 10, missingMonths: [], failedMonths: ["202602"], lastSuccessAt: at(4) },
+    { sggCd: "11110", from: "202511", to: "202602", collectedMonths: 4, tradeCount: 40, missingMonths: [], failedMonths: [], lastSuccessAt: at(5) },
+  ]);
+  expect(summarizeStatus([])).toEqual([]);
 });
 
 test("같은 월을 다시 수집해도 건수가 유지되고, 내용이 같은 거래도 보존된다", async () => {

@@ -1,6 +1,6 @@
 import type pg from "pg";
 
-interface MonthStatus {
+export interface MonthStatus {
   sggCd: string;
   dealYm: string;
   tradeCount: number | null;
@@ -26,4 +26,49 @@ export async function getCollectionStatus(pool: pg.Pool): Promise<MonthStatus[]>
     ORDER BY sgg_cd, deal_ym DESC
   `);
   return rows;
+}
+
+export interface RegionStatus {
+  sggCd: string;
+  /** 한 번이라도 수집에 성공한 계약월의 범위와 개수. 성공한 달이 없으면 null */
+  from: string | null;
+  to: string | null;
+  collectedMonths: number;
+  tradeCount: number;
+  /** 첫 달부터 전체 지역의 가장 최근 달 사이에서 아직 수집하지 못한 달. 최신순 */
+  missingMonths: string[];
+  /** 마지막 시도가 실패한 달. 최신순 */
+  failedMonths: string[];
+  lastSuccessAt: Date | null;
+}
+
+/** 월별 현황을 구별로 줄인다. 확인이 필요한 구를 앞에, 그 안에서는 구 코드 순서로 둔다. */
+export function summarizeStatus(rows: MonthStatus[]): RegionStatus[] {
+  const collected = rows.filter((r) => r.tradeCount !== null);
+  const newest = collected.map((r) => r.dealYm).sort().at(-1);
+  const regions = [...new Set(rows.map((r) => r.sggCd))].sort().map((sggCd) => {
+    const own = collected.filter((r) => r.sggCd === sggCd);
+    const months = own.map((r) => r.dealYm).sort();
+    const from = months[0] ?? null;
+    return {
+      sggCd,
+      from,
+      to: months.at(-1) ?? null,
+      collectedMonths: months.length,
+      tradeCount: own.reduce((sum, r) => sum + r.tradeCount!, 0),
+      missingMonths: from ? monthsBetween(from, newest!).filter((ym) => !months.includes(ym)).reverse() : [],
+      failedMonths: rows.filter((r) => r.sggCd === sggCd && r.latestResult === "failed").map((r) => r.dealYm).sort().reverse(),
+      lastSuccessAt: own.map((r) => r.lastSuccessAt).reduce((a, b) => (!a || (b && b > a) ? b : a), null),
+    };
+  });
+  const needsCheck = (r: RegionStatus) => r.failedMonths.length > 0 || r.missingMonths.length > 0;
+  return [...regions.filter(needsCheck), ...regions.filter((r) => !needsCheck(r))];
+}
+
+function monthsBetween(from: string, to: string): string[] {
+  const index = (ym: string) => Number(ym.slice(0, 4)) * 12 + Number(ym.slice(4)) - 1;
+  return Array.from({ length: index(to) - index(from) + 1 }, (_, i) => {
+    const n = index(from) + i;
+    return `${Math.floor(n / 12)}${String((n % 12) + 1).padStart(2, "0")}`;
+  });
 }

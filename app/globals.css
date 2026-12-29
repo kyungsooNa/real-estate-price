@@ -146,10 +146,13 @@ select[aria-busy="true"] { opacity: 0.6; }
   box-shadow: 0 4px 12px rgb(0 0 0 / 0.15); font-size: 0.8125rem;
 }
 .tooltip strong { display: block; font-size: 0.9375rem; }
+.problem { display: block; margin-top: 4px; font-size: 0.875rem; }
 table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.9375rem; }
 th { text-align: left; font-weight: 500; color: var(--text-2); font-size: 0.8125rem; }
 th, td { padding: 10px 8px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 td { font-variant-numeric: tabular-nums; }
+.months caption { text-align: left; }
+.months tr > :nth-child(-n + 3) { white-space: nowrap; }
 .trades th, .trades td { white-space: nowrap; }
 .trades td:nth-child(2) { white-space: normal; }
 .trades .area { display: block; }
