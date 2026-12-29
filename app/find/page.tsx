@@ -28,7 +28,8 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
   const complexes = showMap && found ? [...new Set(found.results.map((r) => r.aptSeq))] : [];
   const locations = showMap ? await getLocations(getPool(), complexes) : [];
   const unlocated = complexes.length - locations.length;
-  const districts = [...new Set(neighborhoods.map((n) => n.sggCd))];
+  // 시·도만 골랐거나 전체 지역일 때 더 좁힐 수 있는 시군구
+  const districts = form.region.length > 2 ? [] : [...new Set(neighborhoods.map((n) => n.sggCd))].filter((code) => code.startsWith(form.region));
   const hasResults = !!found && found.results.length > 0;
   const [min, max] = [form.min && `${form.min}억`, form.max && `${form.max}억`];
   const conditions = [
@@ -106,9 +107,9 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
               {found.totalCount > MAP_LIMIT && (
                 <div className="notice muted">
                   {form.sort === "price" ? "금액이 낮은" : "최근 거래된"} {MAP_LIMIT}곳만 지도에 표시합니다.{" "}
-                  {!form.region && districts.length > 1 ? (
+                  {districts.length > 1 ? (
                     <>
-                      구를 고르면 더 자세히 볼 수 있습니다.
+                      지역을 고르면 더 자세히 볼 수 있습니다.
                       <DistrictJump options={districts.map((sggCd) => ({ sggCd, href: viewHref({ region: sggCd, view: "map" }) }))} />
                     </>
                   ) : "조건을 좁혀 보세요."}

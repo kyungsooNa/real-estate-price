@@ -34,7 +34,7 @@ export default async function StatusPage({ searchParams }: { searchParams: Promi
   if (selected) {
     return (
       <main>
-        {regions.length > 1 && <p style={{ marginBottom: 12 }}><Link href="/status">← 전체 구</Link></p>}
+        {regions.length > 1 && <p style={{ marginBottom: 12 }}><Link href="/status">← 전체 지역</Link></p>}
         <h1>{regionName(selected.sggCd)} 수집 현황</h1>
         <Problems region={selected} />
         <MonthTable rows={rows.filter((r) => r.sggCd === selected.sggCd)} />
@@ -44,8 +44,8 @@ export default async function StatusPage({ searchParams }: { searchParams: Promi
   return (
     <main>
       <h1>수집 현황</h1>
-      <p className="muted">구를 누르면 월별 건수와 수집 시각을 볼 수 있습니다. 확인이 필요한 구가 먼저 나옵니다.</p>
-      <ul className="results" aria-label="구별 수집 현황">
+      <p className="muted">지역을 누르면 월별 건수와 수집 시각을 볼 수 있습니다. 확인이 필요한 지역이 먼저 나옵니다.</p>
+      <ul className="results" aria-label="지역별 수집 현황">
         {regions.map((r) => (
           <li key={r.sggCd}>
             <Link href={`/status?sgg=${r.sggCd}`}>

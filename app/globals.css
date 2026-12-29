@@ -103,6 +103,7 @@ select[aria-busy="true"] { opacity: 0.6; }
   background: var(--surface); border: 1px solid var(--text-2); border-radius: 8px;
 }
 .filters .full { grid-column: 1 / -1; }
+.filters .region.full { display: grid; grid-template-columns: 2fr 3fr; gap: 12px; }
 .filters select:disabled { opacity: 0.6; }
 .district-jump {
   display: block; width: 100%; max-width: 260px; height: 44px; margin-top: 8px; padding: 0 10px; font: inherit; color: var(--text);

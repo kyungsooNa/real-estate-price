@@ -43,7 +43,7 @@ export function parseFind(params: Params): { form: FindForm; submitted: boolean;
   if (!submitted) return { form, submitted };
 
   const fail = (error: string) => ({ form, submitted, error });
-  const region = form.region.match(/^(\d{5})(?::([^\0]{1,30}))?$/);
+  const region = form.region.match(/^(?:(\d{2})|(\d{5})(?::([^\0]{1,30}))?)$/);
   if (form.region && !region) return fail("지역을 다시 골라 주세요.");
   const band = AREA_BANDS.find((b) => b.key === form.area);
   if (form.area && !band) return fail("전용면적을 다시 골라 주세요.");
@@ -57,8 +57,8 @@ export function parseFind(params: Params): { form: FindForm; submitted: boolean;
     form,
     submitted,
     filter: {
-      sggCd: region?.[1] ?? null,
-      umdName: region?.[2] ?? null,
+      sggCd: region?.[1] ?? region?.[2] ?? null,
+      umdName: region?.[3] ?? null,
       minArea: band?.min ?? null,
       maxArea: band?.max ?? null,
       minAmount: min,

@@ -2,7 +2,7 @@ import type pg from "pg";
 import { AREA_GROUP_SQL } from "./area";
 import { AREA_GAP_M2 } from "./compare";
 import { recentMonths } from "./collector/months";
-import { SEOUL_DISTRICTS } from "./regions";
+import { REGION_NAMES } from "./regions";
 
 export interface Deal {
   dealDate: string;
@@ -79,14 +79,14 @@ export async function searchComplexes(pool: pg.Pool, query: string, limit: numbe
      LEFT JOIN LATERAL (
        SELECT ${DEAL_COLUMNS} FROM active_trades t WHERE t.apt_seq = c.apt_seq ORDER BY ${NEWEST_FIRST} LIMIT 1
      ) latest ON true
-     WHERE concat_ws(' ', '서울 ' || ($4::jsonb ->> c.sgg_cd), c.umd_nm, c.name, replace(c.name, ' ', ''), c.jibun, c.road_address) ILIKE ALL ($1::text[])
+     WHERE concat_ws(' ', $4::jsonb ->> c.sgg_cd, c.umd_nm, c.name, replace(c.name, ' ', ''), c.jibun, c.road_address) ILIKE ALL ($1::text[])
        -- 정정으로 거래가 모두 사라진 단지는 보여줄 내용이 없다
        AND EXISTS (SELECT 1 FROM trades t WHERE t.apt_seq = c.apt_seq)
      ORDER BY replace(c.name, ' ', '') ILIKE $2 DESC,
        -- '강남'처럼 구 이름과 겹치는 말은 단지명에 들어 있는 곳을 구 전체보다 먼저 보여준다
        replace(c.name, ' ', '') ILIKE '%' || $2 DESC, c.name, c.umd_nm, c.apt_seq
      LIMIT $3`,
-    [words.map((w) => `%${w}%`), `${words.join("")}%`, limit, JSON.stringify(SEOUL_DISTRICTS)],
+    [words.map((w) => `%${w}%`), `${words.join("")}%`, limit, JSON.stringify(REGION_NAMES)],
   );
   return rows;
 }
@@ -230,6 +230,7 @@ export async function getYearlyMedians(
 }
 
 export interface TradeFilter {
+  /** 시군구 코드 다섯 자리, 또는 시·도 전체를 뜻하는 앞 두 자리 */
   sggCd: string | null;
   umdName: string | null;
   /** 전용면적 구간: minArea 이상, maxArea 미만 */
@@ -270,7 +271,7 @@ export async function findTrades(
          SELECT t.id, t.apt_seq, ${AREA_GROUP_SQL} AS area, t.area_m2, t.deal_date, t.amount_manwon, t.floor
          FROM active_trades t JOIN complexes c USING (apt_seq)
          WHERE t.deal_date BETWEEN $1 AND $2
-           AND ($3::text IS NULL OR c.sgg_cd = $3) AND ($4::text IS NULL OR c.umd_nm = $4)
+           AND ($3::text IS NULL OR starts_with(c.sgg_cd, $3)) AND ($4::text IS NULL OR c.umd_nm = $4)
            AND ($5::numeric IS NULL OR t.area_m2 >= $5) AND ($6::numeric IS NULL OR t.area_m2 < $6)
        ), latest AS (
          SELECT DISTINCT ON (apt_seq, area) *, count(*) OVER (PARTITION BY apt_seq, area) AS total
@@ -292,7 +293,7 @@ export async function findTrades(
     pool.query<{ ym: string }>(
       `SELECT DISTINCT ym
        FROM unnest($1::text[]) AS ym
-       CROSS JOIN (SELECT DISTINCT sgg_cd FROM collected_months WHERE $2::text IS NULL OR sgg_cd = $2) s
+       CROSS JOIN (SELECT DISTINCT sgg_cd FROM collected_months WHERE $2::text IS NULL OR starts_with(sgg_cd, $2)) s
        WHERE NOT EXISTS (SELECT 1 FROM collected_months m WHERE m.sgg_cd = s.sgg_cd AND m.deal_ym = ym)
        ORDER BY ym`,
       [recentMonths(filter.months, now), filter.sggCd],

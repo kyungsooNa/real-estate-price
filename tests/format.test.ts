@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { monthTicks, niceTicks } from "../src/chart-scale";
 import { formatAmount, formatLatestDayPrice, formatShortAmount } from "../src/format";
-import { matchRegions, placeName, regionsLabel } from "../src/regions";
+import { groupDistricts, matchRegions, placeName, regionName, regionsLabel } from "../src/regions";
 
 test.each([
   [2, 120000, 130000, "2건 · 12억~13억"],
@@ -44,6 +44,18 @@ test("같은 이름의 동은 구 이름으로 구분하고, 수집 지역은 �
   expect(regionsLabel(["11680"])).toBe("서울 강남구");
   expect(regionsLabel(["11680", "11380"])).toBe("서울 2개 구");
   expect(regionsLabel(["11680", "99999"])).toBe("2개 지역");
+  expect(regionsLabel(["41290"])).toBe("경기 과천시");
+  expect(regionsLabel(["41135", "11680", "11380"])).toBe("서울 2개 구 · 경기 성남시 분당구");
+  expect(regionsLabel(["41135", "11680", "41290"])).toBe("서울 강남구 · 경기 2개 시·군·구");
+  expect(placeName({ sggCd: "41135", umdName: "정자동" })).toBe("성남시 분당구 정자동");
+  expect([regionName("41"), regionName("41135"), regionName("99999")]).toEqual(["경기 전체", "경기 성남시 분당구", "99999"]);
+});
+
+test("시군구는 서울을 먼저, 시·도 안에서는 이름순으로 묶는다", () => {
+  expect(groupDistricts(["41290", "11680", "41135", "11380", "11680"])).toEqual([
+    { province: "11", label: "서울", districts: ["11680", "11380"] },
+    { province: "41", label: "경기", districts: ["41290", "41135"] },
+  ]);
 });
 
 test.each([
@@ -56,10 +68,21 @@ test.each([
   ["서울시 은평 신사동", ["11380:신사동"]],
   ["강남구 역촌동", []],
   ["신사동 래미안", []],
-  ["서울", []],
+  ["서울", ["11"]],
+  ["경기도", ["41"]],
+  ["강남구신사동", ["11680:신사동"]],
+  ["성남시 분당구", ["41135"]],
+  ["분당", ["41135"]],
+  ["성남", ["41135", "41131"]],
+  ["경기 분당 정자동", ["41135:정자동"]],
+  ["성남 정자", []],
+  ["과천", ["41290"]],
+  ["와우리", ["41593:봉담읍 와우리"]],
+  ["효행구 봉담읍 와우리", ["41593:봉담읍 와우리"]],
   ["중", []],
 ])("지역 이름 검색: %s", (query, expected) => {
-  const neighborhoods = [["11140", "신당동"], ["11380", "신사동"], ["11380", "역촌동"], ["11680", "신사동"]]
+  const neighborhoods = [["11140", "신당동"], ["11380", "신사동"], ["11380", "역촌동"], ["11680", "신사동"],
+    ["41131", "신흥동"], ["41135", "정자동"], ["41290", "별양동"], ["41593", "봉담읍 와우리"]]
     .map(([sggCd, umdName]) => ({ sggCd: sggCd!, umdName: umdName! }));
   expect(matchRegions(query, neighborhoods).map((r) => r.region)).toEqual(expected);
 });

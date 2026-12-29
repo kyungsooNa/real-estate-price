@@ -25,7 +25,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
 
   const regions = valid ? matchRegions(query, neighborhoods) : [];
   const samePeriod = coverage.every((c) => c.from === coverage[0]!.from && c.to === coverage[0]!.to);
-  // 갱신이 늦은 구가 가려지지 않게 가장 오래된 날짜를 쓴다.
+  // 갱신이 늦은 지역이 가려지지 않게 가장 오래된 날짜를 쓴다.
   const oldestUpdate = coverage.map((c) => c.collectedAt).sort((a, b) => a.getTime() - b.getTime())[0];
 
   return (
@@ -43,7 +43,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
       ) : (
         <p className="muted">
           {regionsLabel(coverage.map((c) => c.sggCd))} 매매 ·{" "}
-          {samePeriod ? `${formatMonth(coverage[0]!.from)}~${formatMonth(coverage[0]!.to)} 계약` : "수집 기간은 구마다 다름"} ·{" "}
+          {samePeriod ? `${formatMonth(coverage[0]!.from)}~${formatMonth(coverage[0]!.to)} 계약` : "수집 기간은 지역마다 다름"} ·{" "}
           <Link href="/status" className="nowrap">
             {oldestUpdate!.toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })} 갱신
           </Link>

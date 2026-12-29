@@ -67,6 +67,8 @@ test("이후 예산을 벗어난 거래가 있으면 최근 거래로 함께 알
 test("지역, 최저 금액, 정렬, 기간, 페이지", async () => {
   expect((await find({ umdName: "다른동" })).ids).toEqual(["CHEAP:84"]);
   expect((await find({ sggCd: "11650" })).ids).toEqual([]);
+  expect((await find({ sggCd: "11" })).ids).toEqual((await find({})).ids);
+  expect((await find({ sggCd: "41" })).ids).toEqual([]);
   expect((await find({ minAmount: 130_000 })).ids.sort()).toEqual(["IN:84", "UP:84"]);
   expect((await find({ sort: "price" })).ids).toEqual(["CHEAP:84", "IN:80", "IN:84", "UP:84"]);
   expect((await find({ months: 6 })).ids).toContain("OLD:84");
