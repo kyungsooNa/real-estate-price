@@ -30,3 +30,13 @@ export const regionName = (sggCd: string) => {
   const district = SEOUL_DISTRICTS[sggCd];
   return district ? `서울 ${district}` : sggCd;
 };
+
+/** 같은 이름의 동이 여러 구에 있어 구 이름을 붙인다 → '강남구 신사동' */
+export const placeName = ({ sggCd, umdName }: { sggCd: string; umdName: string }) =>
+  [SEOUL_DISTRICTS[sggCd], umdName].filter(Boolean).join(" ");
+
+/** 수집한 지역을 한마디로 줄인다 → '서울 강남구', '서울 25개 구' */
+export function regionsLabel(codes: string[]): string {
+  if (codes.length === 1) return regionName(codes[0]!);
+  return codes.every((code) => SEOUL_DISTRICTS[code]) ? `서울 ${codes.length}개 구` : `${codes.length}개 지역`;
+}

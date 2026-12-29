@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatAmount, formatDate, formatElapsed, formatFloor } from "../../src/format";
 import type { FoundArea } from "../../src/queries";
+import { placeName } from "../../src/regions";
 import { ComplexName } from "../complex-name";
 import { LinkPending } from "../link-pending";
 
@@ -20,7 +21,7 @@ export function FoundItem({ result: r, budget: { minAmount, maxAmount } }: { res
         <span>
           <strong><ComplexName name={r.name} /></strong>
           <span className="muted">
-            {r.umdName} {r.jibun}{r.buildYear && ` · ${r.buildYear}년`}
+            {placeName(r)} {r.jibun}{r.buildYear && ` · ${r.buildYear}년`}
           </span>
           <span className="muted">
             {r.matchedCount === r.tradeCount ? `기간 내 거래 ${r.tradeCount}건` : `기간 내 ${r.tradeCount}건 중 ${r.matchedCount}건 충족`}

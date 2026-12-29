@@ -31,7 +31,7 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
   const hasResults = !!found && found.results.length > 0;
   const [min, max] = [form.min && `${form.min}억`, form.max && `${form.max}억`];
   const conditions = [
-    form.region.split(":")[1] ?? (form.region ? regionName(form.region) : "전체 지역"),
+    form.region ? [regionName(form.region.slice(0, 5)), form.region.slice(6)].filter(Boolean).join(" ") : "전체 지역",
     AREA_BANDS.find((b) => b.key === form.area)?.label ?? "모든 면적",
     min && max ? `${min}~${max}` : max ? `${max} 이하` : min ? `${min} 이상` : "금액 제한 없음",
     `최근 ${form.months}개월`,

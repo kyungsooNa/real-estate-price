@@ -6,6 +6,7 @@ import { getPool } from "../../src/db";
 import { formatAmount, formatDate, formatElapsed, formatFloor, formatLatestDayPrice, formatMonth } from "../../src/format";
 import { isValidSearchQuery } from "../../src/http";
 import { findSimilar, getComplex, getTrend, searchComplexes } from "../../src/queries";
+import { placeName } from "../../src/regions";
 import { AreaSelect } from "../area-select";
 import { ComplexName } from "../complex-name";
 import { LinkPending } from "../link-pending";
@@ -68,7 +69,7 @@ export default async function ComparePage({ searchParams }: {
                 {entries.map((e, i) => (
                   <th key={i} scope="col">
                     <Link href={`/complexes/${encodeURIComponent(e.aptSeq)}?area=${e.area}`}><ComplexName name={e.name} /></Link>
-                    <span className="muted">{e.umdName}{e.buildYear && ` · ${e.buildYear}년`}</span>
+                    <span className="muted">{placeName(e)}{e.buildYear && ` · ${e.buildYear}년`}</span>
                   </th>
                 ))}
               </tr>
@@ -183,7 +184,7 @@ export default async function ComparePage({ searchParams }: {
                 const text = (
                   <span>
                     <strong><ComplexName name={c.name} /></strong>
-                    <span className="muted">{c.umdName} {c.jibun}{c.buildYear && ` · ${c.buildYear}년`}</span>
+                    <span className="muted">{placeName(c)} {c.jibun}{c.buildYear && ` · ${c.buildYear}년`}</span>
                   </span>
                 );
                 return (
@@ -205,7 +206,7 @@ export default async function ComparePage({ searchParams }: {
           {!query && <WatchPicks items={items} />}
           {base && !query && (
             <section style={{ marginTop: 24 }}>
-              <h3>{base.umdName}의 비슷한 면적</h3>
+              <h3>{placeName(base)}의 비슷한 면적</h3>
               {similar.length === 0 ? (
                 <p className="muted">최근 12개월 동안 거래된 비슷한 면적의 단지가 더 없습니다. 이름으로 찾아보세요.</p>
               ) : (

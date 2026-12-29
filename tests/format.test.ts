@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { monthTicks, niceTicks } from "../src/chart-scale";
 import { formatAmount, formatLatestDayPrice, formatShortAmount } from "../src/format";
+import { placeName, regionsLabel } from "../src/regions";
 
 test.each([
   [2, 120000, 130000, "2건 · 12억~13억"],
@@ -35,3 +36,12 @@ test("월 눈금은 너비에 맞춰 간격을 넓힌다", () => {
 test.each([[9500, "9,500만"], [149500, "14.95억"], [150000, "15억"], [1234500, "123.45억"]])(
   "짧은 금액 %i", (value, expected) => expect(formatShortAmount(value)).toBe(expected),
 );
+
+test("같은 이름의 동은 구 이름으로 구분하고, 수집 지역은 한마디로 줄인다", () => {
+  expect(placeName({ sggCd: "11680", umdName: "신사동" })).toBe("강남구 신사동");
+  expect(placeName({ sggCd: "11380", umdName: "신사동" })).toBe("은평구 신사동");
+  expect(placeName({ sggCd: "99999", umdName: "신사동" })).toBe("신사동");
+  expect(regionsLabel(["11680"])).toBe("서울 강남구");
+  expect(regionsLabel(["11680", "11380"])).toBe("서울 2개 구");
+  expect(regionsLabel(["11680", "99999"])).toBe("2개 지역");
+});

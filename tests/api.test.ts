@@ -60,7 +60,7 @@ test("검색: 이름이 같은 단지를 법정동·주소와 함께 구분하�
   const result = await find("래미안샘플");
   expect(result.map((c: { aptSeq: string }) => c.aptSeq).sort()).toEqual(["A", "B"]);
   expect(result.find((c: { aptSeq: string }) => c.aptSeq === "A")).toMatchObject({
-    umdName: "가상동", jibun: "12-3", roadAddress: "샘플로 10-2",
+    sggCd: "11680", umdName: "가상동", jibun: "12-3", roadAddress: "샘플로 10-2",
     latestDeal: { dealDate: "2024-06-13", areaM2: 59.9, amountManwon: 70000, floor: 7 },
   });
 });

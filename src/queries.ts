@@ -13,6 +13,7 @@ export interface Deal {
 export interface Complex {
   aptSeq: string;
   name: string;
+  sggCd: string;
   umdName: string;
   jibun: string | null;
   roadAddress: string | null;
@@ -62,7 +63,7 @@ export interface Trend {
   missingMonths: string[];
 }
 
-const COMPLEX_COLUMNS = `c.apt_seq AS "aptSeq", c.name, c.umd_nm AS "umdName", c.jibun,
+const COMPLEX_COLUMNS = `c.apt_seq AS "aptSeq", c.name, c.sgg_cd AS "sggCd", c.umd_nm AS "umdName", c.jibun,
   c.road_address AS "roadAddress", c.build_year AS "buildYear"`;
 const DEAL_COLUMNS = `deal_date AS "dealDate", area_m2::float8 AS "areaM2", amount_manwon AS "amountManwon", floor`;
 // trades.id는 재수집 때 바뀌므로, 같은 날 거래의 순서는 거래 내용으로 먼저 정한다.

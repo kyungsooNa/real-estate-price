@@ -3,6 +3,7 @@ import { toAreaGroup } from "../src/area";
 import { compareHref } from "../src/compare";
 import { formatAmount, formatDate, formatFloor } from "../src/format";
 import type { ComplexSearchResult } from "../src/queries";
+import { placeName } from "../src/regions";
 import { ComplexName } from "./complex-name";
 import { LinkPending } from "./link-pending";
 
@@ -16,7 +17,7 @@ export function ComplexList({ label, items, compareQuery }: { label: string; ite
             <span>
               <strong><ComplexName name={c.name} /></strong>
               <span className="muted">
-                {c.umdName} {c.jibun}
+                {placeName(c)} {c.jibun}
                 {c.buildYear && ` · ${c.buildYear}년`}
               </span>
             </span>
@@ -38,7 +39,7 @@ export function ComplexList({ label, items, compareQuery }: { label: string; ite
           {compareQuery && (
             <Link
               className="compare-start"
-              aria-label={`${c.name} ${c.umdName} 비교 시작`}
+              aria-label={`${c.name} ${placeName(c)} 비교 시작`}
               href={compareHref([{ aptSeq: c.aptSeq, area: c.latestDeal ? toAreaGroup(c.latestDeal.areaM2) : null }], { q: compareQuery })}
             >
               비교 시작<LinkPending />

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatAreaGroup } from "../../src/area";
 import { formatAmount, formatDate, formatElapsed, formatFloor } from "../../src/format";
+import { placeName } from "../../src/regions";
 import { isSame, unseenEvents, type WatchItem } from "../../src/watchlist";
 import { ComplexName } from "../complex-name";
 import { updateWatchlist } from "./use-watchlist";
@@ -83,7 +84,7 @@ export function WatchList() {
               {update ? (
                 <>
                   <h2><Link href={`/complexes/${encodeURIComponent(item.aptSeq)}?area=${item.area}`}><ComplexName name={update.name} /></Link></h2>
-                  <p className="muted">{update.umdName} {update.jibun} · 전용 {formatAreaGroup(item.area)}</p>
+                  <p className="muted">{placeName(update)} {update.jibun} · 전용 {formatAreaGroup(item.area)}</p>
                   {update.latestDeal ? (
                     <>
                       <p className="amount">{formatAmount(update.latestDeal.amountManwon)}</p>

@@ -7,6 +7,7 @@ import { compareHref, pickArea } from "../../../src/compare";
 import { getPool } from "../../../src/db";
 import { formatAmount, formatDate, formatElapsed, formatFloor, formatLatestDayPrice, formatMonth } from "../../../src/format";
 import { getComplex, getEventCursor, getTrend, getYearlyMedians, listTrades, type YearlyMedian } from "../../../src/queries";
+import { placeName } from "../../../src/regions";
 import { ComplexName } from "../../complex-name";
 import { AreaSelect } from "../../area-select";
 import { LinkPending } from "../../link-pending";
@@ -33,7 +34,7 @@ const load = cache(async (aptSeq: string) => (await getComplex(getPool(), aptSeq
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const complex = await load((await params).aptSeq);
-  return { title: `${complex.name} (${complex.umdName})` };
+  return { title: `${complex.name} (${placeName(complex)})` };
 }
 
 export default async function ComplexPage({ params, searchParams }: Props) {
@@ -72,7 +73,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
     <main className="wide">
       <h1><ComplexName name={complex.name} /></h1>
       <p className="muted">
-        {complex.umdName} {complex.jibun}
+        {placeName(complex)} {complex.jibun}
         {complex.roadAddress && ` · ${complex.roadAddress}`}
         {complex.buildYear && ` · ${complex.buildYear}년 건축`}
       </p>

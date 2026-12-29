@@ -3,7 +3,7 @@ import { getPool } from "../src/db";
 import { formatMonth } from "../src/format";
 import { isValidSearchQuery } from "../src/http";
 import { getCoverage, listNeighborhoods, listRecentDeals, searchComplexes } from "../src/queries";
-import { regionName } from "../src/regions";
+import { regionsLabel } from "../src/regions";
 import { ComplexList } from "./complex-list";
 import { NeighborhoodPicker } from "./neighborhood-picker";
 import { WatchNotice } from "./watch/watch-provider";
@@ -22,6 +22,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
     query ? [] : listNeighborhoods(getPool()),
   ]);
 
+  const samePeriod = coverage.every((c) => c.from === coverage[0]!.from && c.to === coverage[0]!.to);
+  // 갱신이 늦은 구가 가려지지 않게 가장 오래된 날짜를 쓴다.
+  const oldestUpdate = coverage.map((c) => c.collectedAt).sort((a, b) => a.getTime() - b.getTime())[0];
+
   return (
     <main>
       <h1>어느 단지가 궁금하세요?</h1>
@@ -35,14 +39,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
       {coverage.length === 0 ? (
         <p className="muted">아직 수집된 거래가 없습니다.</p>
       ) : (
-        coverage.map((c) => (
-          <p className="muted" key={c.sggCd}>
-            {regionName(c.sggCd)} 매매 · {formatMonth(c.from)}~{formatMonth(c.to)} 계약 ·{" "}
-            <Link href="/status" className="nowrap">
-              {c.collectedAt.toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })} 갱신
-            </Link>
-          </p>
-        ))
+        <p className="muted">
+          {regionsLabel(coverage.map((c) => c.sggCd))} 매매 ·{" "}
+          {samePeriod ? `${formatMonth(coverage[0]!.from)}~${formatMonth(coverage[0]!.to)} 계약` : "수집 기간은 구마다 다름"} ·{" "}
+          <Link href="/status" className="nowrap">
+            {oldestUpdate!.toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })} 갱신
+          </Link>
+        </p>
       )}
 
       {query && !valid && <p className="notice">검색어를 2~50자로 입력해 주세요.</p>}
