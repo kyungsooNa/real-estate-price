@@ -17,6 +17,7 @@
     "collect": "tsx --env-file-if-exists=.env scripts/collect.ts",
     "areas": "tsx --env-file-if-exists=.env scripts/areas.ts",
     "parcels": "tsx --env-file-if-exists=.env scripts/parcels.ts",
+    "openapt:locations": "tsx --env-file-if-exists=.env scripts/openapt-locations.ts",
     "menu": "tsx scripts/menu.ts"
   },
   "dependencies": {

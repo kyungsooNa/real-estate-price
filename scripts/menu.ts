@@ -25,8 +25,15 @@ function validate() {
 }
 
 function collect(months: number) {
-  if (!run("npm run -s db:migrate") || !run(`npm run -s collect -- --months ${months}`)) {
+  if (!run("npm run -s db:migrate")) {
     console.log("\n완료하지 못했습니다. 위의 오류와 .env의 DATABASE_URL을 확인해 주세요.");
+    return;
+  }
+  if (!run(`npm run -s collect -- --seoul --months ${months}`)) {
+    console.log("\n실거래 수집에 실패한 항목이 있습니다. 위의 오류를 확인해 주세요.");
+  }
+  if (!run("npm run -s parcels -- --incremental --if-present")) {
+    console.log("\n지도 좌표를 갱신하지 못했습니다. 위의 오류와 연속지적도 파일을 확인해 주세요.");
   }
 }
 
@@ -34,8 +41,8 @@ console.log(`
 아파트 실거래가
 
   1. 실데이터 검증 (DB 없이 가능)
-  2. 최근 3개월 수집 (DB 필요)
-  3. 최근 36개월 수집 (DB 필요, 최초 1회)
+  2. 서울 25개 구 최근 3개월 수집 및 지도 좌표 갱신 (DB 필요)
+  3. 서울 25개 구 최근 36개월 수집 및 지도 좌표 갱신 (DB 필요, 최초 1회)
   4. 웹 실행: http://localhost:3000 (DB 필요, 끝내려면 Ctrl+C)
   5. 면적 분포 확인 (DB 필요, 읽기만 함)
   6. 지도 좌표 점검 (data 폴더의 연속지적도와 DB 필요, 저장하지 않음)

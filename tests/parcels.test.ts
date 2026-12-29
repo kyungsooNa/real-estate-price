@@ -5,7 +5,12 @@ import type pg from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { replaceMonth } from "../src/collector/store";
 import { parseTrade } from "../src/molit/parse";
-import { findShapefiles, listComplexPnus, locateParcels, projection, reportLocations, saveLocations } from "../src/parcels";
+import { listUnlocatedSeoulComplexes, matchOpenAptLocations, saveOpenAptLocations } from "../src/openapt-locations";
+import {
+  findRoadAddressPnus, findShapefiles, listComplexPnus, listPendingComplexPnus, locateParcels,
+  projection, reportLocations, saveLocations,
+} from "../src/parcels";
+import { applyVerifiedLocations } from "../src/verified-locations";
 import { createTestDb } from "./db";
 import { item } from "./helpers";
 
@@ -107,6 +112,34 @@ test("ㄷ자 필지도 필지 안쪽 점을 쓴다", async () => {
   expect(x < 10 || y < 10 || y > 90).toBe(true);
 });
 
+test("기존 좌표를 다시 저장하지 않고 새 단지와 지번이 바뀐 단지만 갱신한다", async () => {
+  const code = { umdCd: "10300", landCd: "1", bubun: "0000" };
+  const [keep, move, added] = ["REFRESH-KEEP", "REFRESH-MOVE", "REFRESH-NEW"] as const;
+  const ids: string[] = [keep, move, added];
+  const refreshTrades = (month: string, entries: [string, string][]) => replaceMonth(pool, "11680", `2024${month}`,
+    entries.map(([aptSeq, bonbun]) => parseTrade(item({ ...code, aptSeq, bonbun, dealMonth: month }), "11680", `2024${month}`)));
+  const pending = async () => (await listPendingComplexPnus(pool)).filter(({ aptSeq }) => ids.includes(aptSeq));
+
+  await refreshTrades("06", [[keep, "1"], [move, "1"]]);
+  await saveLocations(pool, (await pending()).map((c) => ({ ...c, point: { lng: 127, lat: 38 } })));
+  expect(await pending()).toEqual([]);
+
+  await refreshTrades("07", [[move, "99"], [added, "1"]]);
+  const targets = await pending();
+  expect(targets.map(({ aptSeq, pnu }) => [aptSeq, pnu]))
+    .toEqual([[move, PNU.c], [added, PNU.other]]);
+  const file = await write("refresh", shapefile([
+    { pnu: PNU.c, ring: square(206000, 605000, 10) },
+    { pnu: PNU.other, ring: square(205000, 605000, 10) },
+  ]));
+  const { points } = await locateParcels(file, new Set([PNU.c, PNU.other]));
+  expect(await saveLocations(pool, targets.map((c) => ({ ...c, point: points.get(c.pnu!) ?? null })))).toBe(2);
+  expect(await pending()).toEqual([]);
+
+  const { rows } = await pool.query("SELECT lng, lat FROM complex_locations WHERE apt_seq = $1", [keep]);
+  expect(rows).toEqual([{ lng: 127, lat: 38 }]);
+});
+
 test("다른 구가 같은 단지 일련번호로 신고해도 단지의 소속 구에서 좌표를 찾는다", async () => {
   const aptSeq = "11320-87";
   const save = (sggCd: string, month: string, aptNm: string) => replaceMonth(pool, sggCd, `2024${month}`, [
@@ -119,6 +152,80 @@ test("다른 구가 같은 단지 일련번호로 신고해도 단지의 소속 
   expect(rows).toEqual([{ sgg_cd: "11320", name: "현대성우" }]);
   expect((await listComplexPnus(pool)).find((c) => c.aptSeq === aptSeq))
     .toMatchObject({ pnu: "1132010800106420000" });
+});
+
+test("도로명주소와 법정동까지 일치하고 하나의 지번만 있는 항목을 후보로 삼는다", async () => {
+  const row = (main: string, sub: string, lot: string, options: { code?: string; dong?: string; underground?: string } = {}) =>
+    ["서울특별시", options.code ?? "1168010300", options.dong ?? "가상동", "샘플로", options.underground ?? "0", main, sub, "0", lot, "3"].join("|");
+  const file = path.join(dir, "addresses.txt");
+  await writeFile(file, [
+    "시도|법정동코드|법정동명|도로명|지하여부|건물번호본번|건물번호부번|산여부|지번본번|지번부번",
+    row("10", "2", "12"),
+    row("10", "2", "12"),
+    row("10", "2", "13", { code: "1165010300" }),
+    row("10", "2", "14", { dong: "다른동" }),
+    row("10", "2", "15", { underground: "1" }),
+    row("20", "0", "21"),
+    row("20", "0", "22"),
+  ].join("\r\n"));
+  const complex = { name: "샘플", umdName: "가상동", jibun: "BL-1", pnu: null, sggCd: "11680" };
+  expect(await findRoadAddressPnus(file, [
+    { ...complex, aptSeq: "MATCH", roadAddress: "샘플로  10-2" },
+    { ...complex, aptSeq: "AMBIGUOUS", roadAddress: "샘플로 20" },
+    { ...complex, aptSeq: "DIFFERENT-SUBNUMBER", roadAddress: "샘플로 10" },
+  ])).toEqual(new Map([["MATCH", PNU.a]]));
+});
+
+test("서울시 좌표는 일치하는 미연결 단지에만 추가하고 지적도 좌표를 우선한다", async () => {
+  const parcelId = "OPENAPT-PARCEL";
+  const ids = ["OPENAPT-MATCH", "OPENAPT-NAME", "OPENAPT-AMBIGUOUS", "OPENAPT-RANGE", parcelId];
+  await replaceMonth(pool, "11680", "202409", ids.map((aptSeq, index) =>
+    parseTrade(item({ aptSeq, dealMonth: "9", roadNmBonbun: String(10 + index) }), "11680", "202409")));
+  const parcel = { name: "샘플아파트", umdName: "가상동", jibun: "12-3", pnu: PNU.a, point: { lng: 127.1, lat: 37.5 } };
+  await saveLocations(pool, [{ ...parcel, aptSeq: parcelId }]);
+
+  const row = (no: number, code: string) => ({
+    apt_cd: code, apt_nm: "샘플 아파트", sgg_addr: "강남구", emd_addr: "가상동",
+    apt_rdn_addr: `서울특별시 강남구 샘플로 ${no}-2`, xcrd: "127.05", ycrd: "37.51",
+  });
+  const dataset = { DATA: [
+    row(10, "A1001"),
+    { ...row(11, "A1002"), apt_nm: "다른아파트" },
+    row(12, "A1003"), row(12, "A1004"),
+    { ...row(13, "A1005"), ycrd: "34" },
+    row(14, "A1006"),
+  ] };
+  const unlocated = await listUnlocatedSeoulComplexes(pool);
+  const found = matchOpenAptLocations(unlocated, dataset);
+  const match = { aptSeq: "OPENAPT-MATCH", openAptCode: "A1001", lng: 127.05, lat: 37.51 };
+  expect(found).toEqual([match]);
+  expect(await saveOpenAptLocations(pool, [...found, { ...match, aptSeq: parcelId }])).toBe(1);
+  expect(await saveOpenAptLocations(pool, found)).toBe(0);
+  const read = (id: string) => pool.query("SELECT pnu, source, source_ref FROM complex_locations WHERE apt_seq = $1", [id]);
+  expect((await read(parcelId)).rows).toEqual([{ pnu: PNU.a, source: "parcel", source_ref: null }]);
+  expect((await read(match.aptSeq)).rows).toEqual([{ pnu: null, source: "seoul_openapt", source_ref: "A1001" }]);
+  await saveLocations(pool, [{ ...parcel, aptSeq: match.aptSeq }]);
+  expect((await read(match.aptSeq)).rows).toEqual([{ pnu: PNU.a, source: "parcel", source_ref: null }]);
+});
+
+test("개별 확인 좌표는 주소가 일치할 때만 저장하고 재실행해도 기존 좌표를 유지한다", async () => {
+  await replaceMonth(pool, "11170", "202410", [parseTrade(item({
+    aptSeq: "11170-75", sggCd: "11170", aptNm: "용산동아파트", umdNm: "이태원동", dealMonth: "10",
+    roadNm: "녹사평대로", roadNmBonbun: "250", roadNmBubun: "1",
+  }), "11170", "202410")]);
+  await replaceMonth(pool, "11380", "202410", [parseTrade(item({
+    aptSeq: "11380-8598", sggCd: "11380", aptNm: "폭포동4단지힐스테이트(426~428동)BL3-11", umdNm: "진관동", dealMonth: "10",
+    roadNm: "연서로44길", roadNmBonbun: "30", roadNmBubun: "0",
+  }), "11380", "202410")]);
+
+  expect(await applyVerifiedLocations(pool, true)).toEqual(["11170-75"]);
+  expect((await pool.query("SELECT source FROM complex_locations WHERE apt_seq IN ('11170-75', '11380-8598')")).rows).toEqual([]);
+  expect(await applyVerifiedLocations(pool, false)).toEqual(["11170-75"]);
+  expect(await applyVerifiedLocations(pool, false)).toEqual([]);
+  const { rows } = await pool.query("SELECT apt_seq, pnu, source, source_ref FROM complex_locations WHERE apt_seq IN ('11170-75', '11380-8598')");
+  expect(rows).toEqual([{
+    apt_seq: "11170-75", pnu: null, source: "verified_location", source_ref: "https://www.openstreetmap.org/way/822891090",
+  }]);
 });
 
 test("필요한 파일이나 항목이 없거나 좌표계가 불확실하면 추측하지 않는다", async () => {

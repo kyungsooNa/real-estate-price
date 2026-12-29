@@ -1,6 +1,6 @@
 import type pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
-import { collectMonths } from "../src/collector/collect";
+import { collectDistricts, collectMonths } from "../src/collector/collect";
 import { getCollectionStatus, summarizeStatus, type MonthStatus } from "../src/collector/status";
 import type { RawItem } from "../src/molit/parse";
 import { createTestDb } from "./db";
@@ -151,6 +151,39 @@ test("한도 초과면 남은 달을 호출하지 않는다", async () => {
     months: ["202403", "202402", "202401"], intercept: () => new Response(gatewayErrorXml("22", "LIMITED")),
   });
   expect(summary).toEqual({ succeeded: [], failed: ["202403"], skipped: ["202402", "202401"] });
+});
+
+test("여러 구 수집에서 일시적인 실패 뒤에도 다음 구를 수집한다", async () => {
+  const summary = await collectDistricts(pool, ["11680", "11710"], ["202401"], {
+    serviceKey: "k", retryDelays: [],
+    fetch: async (input) => {
+      const district = new URL(String(input)).searchParams.get("LAWD_CD");
+      if (district === "11680") return new Response("", { status: 503 });
+      return fakeApi({ "202401": [item({ sggCd: "11710", aptSeq: "11710-1" })] })(input);
+    },
+  });
+  expect([...summary]).toEqual([
+    ["11680", { succeeded: [], failed: ["202401"], skipped: [] }],
+    ["11710", { succeeded: ["202401"], failed: [], skipped: [] }],
+  ]);
+  expect((await pool.query("SELECT sgg_cd FROM collected_months")).rows).toEqual([{ sgg_cd: "11710" }]);
+});
+
+test("구의 마지막 달에서 한도를 초과해도 그 뒤 구들은 호출하지 않는다", async () => {
+  const requests: Array<string | null> = [];
+  const summary = await collectDistricts(pool, ["11680", "11710", "11740"], ["202401"], {
+    serviceKey: "k", retryDelays: [],
+    fetch: async (input) => {
+      requests.push(new URL(String(input)).searchParams.get("LAWD_CD"));
+      return new Response(gatewayErrorXml("22", "LIMITED"));
+    },
+  });
+  expect(requests).toEqual(["11680"]);
+  expect([...summary]).toEqual([
+    ["11680", { succeeded: [], failed: ["202401"], skipped: [] }],
+    ["11710", { succeeded: [], failed: [], skipped: ["202401"] }],
+    ["11740", { succeeded: [], failed: [], skipped: ["202401"] }],
+  ]);
 });
 
 test("성공 후 출력이 실패해도 같은 시도를 수집 실패로 기록하지 않는다", async () => {

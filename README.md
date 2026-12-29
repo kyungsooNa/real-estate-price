@@ -1,7 +1,7 @@
 # 아파트 실거래가
 
 국토교통부 아파트 매매 실거래가를 모아 단지별 거래 내역과 가격 추이를 보여주는 웹앱입니다.
-서울 자치구를 구별로 수집하며(기본값은 강남구 11680), 단지 검색(`/`), 단지 상세(`/complexes/{aptSeq}`), 조건 검색(`/find`), 단지 비교(`/compare`), 관심 단지(`/watch`), 수집 현황(`/status`) 화면이 있습니다.
+서울 25개 구를 지원하며, 단지 검색(`/`), 단지 상세(`/complexes/{aptSeq}`), 조건 검색(`/find`), 단지 비교(`/compare`), 관심 단지(`/watch`), 수집 현황(`/status`) 화면이 있습니다.
 
 ## 시작하기
 
@@ -23,9 +23,12 @@ npm run dev
 
 ```bash
 npm run collect -- --month 202401 --dry-run   # DB에 쓰지 않고 응답만 검증
-npm run collect -- --months 36                # 최초 적재, 이후 월 1회
-npm run collect                               # 최근 3개월, 매일
+npm run collect -- --seoul --months 36       # 서울 25개 구 최초 적재, 이후 월 1회
+npm run collect -- --seoul                   # 서울 25개 구 최근 3개월, 매일
+npm run collect -- --sgg 11680 --months 3    # 강남구만 갱신
 ```
+
+`--seoul`과 `--sgg`를 둘 다 생략하면 강남구(11680)를 수집합니다.
 
 - `구 × 계약월`의 모든 페이지를 받아 건수를 확인한 뒤 트랜잭션 하나로 교체합니다. 실패하면 기존 데이터가 남습니다.
 - 내용이 완전히 같은 거래도 별개로 저장합니다. `trades.id`는 재수집 때 바뀌므로 영구 식별자로 쓰지 않습니다.
@@ -43,9 +46,27 @@ npm run collect                               # 최근 3개월, 매일
 ```bash
 npm run parcels -- --dry-run   # 연결률만 점검
 npm run db:migrate && npm run parcels   # 저장
+npm run parcels -- --incremental   # 좌표가 없거나 지번 코드가 바뀐 단지만 갱신
+npm run parcels -- --incremental --address-db data/address-db/seoul.txt   # 도로명주소로 지번 보완
 ```
 
 .shp, .dbf, .prj가 모두 필요합니다. 좌표계를 확신할 수 없으면 변환하지 않고 멈춥니다.
+윈도우 메뉴의 2번과 3번은 실거래 수집 뒤 `data`의 연속지적도로 지도 좌표를 갱신합니다. 지적도가 없으면 좌표 갱신만 건너뜁니다.
+
+`--address-db`에는 [우정사업본부 지역별 주소 DB](https://www.epost.go.kr/search/zipcode/areacdAddressDown.jsp)의 서울특별시 TXT 파일 경로를 넣습니다. 신고 지번으로 필지를 찾기 어려우면 자치구·법정동·도로명주소가 모두 일치하고 지번이 하나로 확인되는 항목을 연속지적도와 대조합니다.
+
+지적도 대조 뒤에도 좌표가 없으면 [서울시 공동주택 아파트 정보 (OA-15818)](https://data.seoul.go.kr/dataList/OA-15818/S/1/datasetView.do)의 JSON을 사용할 수 있습니다. 자치구·법정동·도로명주소·단지명이 일치하는 좌표만 저장하며, 기존 좌표가 있는 단지는 건드리지 않습니다.
+
+```bash
+npm run db:migrate
+npm run openapt:locations -- --file data/seoul-openapt/OA-15818.json --dry-run
+npm run openapt:locations -- --file data/seoul-openapt/OA-15818.json
+```
+
+다른 공개 자료와 대조해 개별 확인한 대표점은 `npm run parcels -- --verified-only`로 연결합니다. 연결 대상은 단지 일련번호·이름·주소가 모두 일치하고 아직 좌표가 없는 단지입니다. `--dry-run`으로 저장 대상을 확인할 수 있습니다.
+
+- 용산동아파트는 주소정보누리집에서 확인한 녹사평대로 250-1에 대응하는 건물 도형 안의 한 점을 사용합니다. [OpenStreetMap 기여자, ODbL](https://www.openstreetmap.org/copyright) · [건물 도형](https://www.openstreetmap.org/way/822891090)
+- 은평뉴타운 폭포동 4단지 426~428동은 연서로44길 55의 428동 앞 놀이터(시설번호 32115)를 대표점으로 사용합니다. [행정안전부 어린이놀이시설 안전관리시스템](https://www.cpf.go.kr/)
 
 ## 조회 API
 
