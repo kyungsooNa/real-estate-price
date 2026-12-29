@@ -26,7 +26,7 @@ if not errorlevel 1 goto launch
 
 :install
 rem Check loaded SWC binaries before npm ci removes any packages.
-powershell.exe -NoLogo -NoProfile -NonInteractive -Command "foreach ($file in (Get-ChildItem -Path 'node_modules/@next/swc-win32-*/*.node' -File -ErrorAction SilentlyContinue)) { try { [IO.File]::Open($file.FullName, 'Open', 'ReadWrite', 'None').Dispose() } catch { exit 1 } }"
+powershell.exe -NoLogo -NoProfile -NonInteractive -Command "foreach ($file in (Get-ChildItem -Path 'node_modules/@next/swc-win32-*/*.node' -File -ErrorAction SilentlyContinue)) { try { [IO.File]::Open($file.FullName, 'Open', 'ReadWrite', 'None').Dispose() } catch { exit 1 } }; exit 0"
 if errorlevel 1 (
   echo A Next.js file is locked or inaccessible. Stop the running app, then run Run.bat again.
   goto failed
