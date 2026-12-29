@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { recentMonths } from "../src/collector/months";
+import { refreshSeoul } from "./refresh-seoul";
 
 const RESULT_FILE = "dry-run-result.txt";
 
@@ -24,19 +25,6 @@ function validate() {
   console.log(`\n결과를 ${RESULT_FILE}에 저장했습니다. 이 파일의 내용을 그대로 붙여 주세요. 인증키는 들어 있지 않습니다.`);
 }
 
-function collect(months: number) {
-  if (!run("npm run -s db:migrate")) {
-    console.log("\n완료하지 못했습니다. 위의 오류와 .env의 DATABASE_URL을 확인해 주세요.");
-    return;
-  }
-  if (!run(`npm run -s collect -- --seoul --months ${months}`)) {
-    console.log("\n실거래 수집에 실패한 항목이 있습니다. 위의 오류를 확인해 주세요.");
-  }
-  if (!run("npm run -s parcels -- --incremental --if-present")) {
-    console.log("\n지도 좌표를 갱신하지 못했습니다. 위의 오류와 연속지적도 파일을 확인해 주세요.");
-  }
-}
-
 console.log(`
 아파트 실거래가
 
@@ -53,8 +41,8 @@ const choice = (await prompt.question("번호를 입력하세요 [1]: ")).trim()
 prompt.close();
 
 if (choice === "1") validate();
-else if (choice === "2") collect(3);
-else if (choice === "3") collect(36);
+else if (choice === "2") refreshSeoul(3, run, true);
+else if (choice === "3") refreshSeoul(36, run, true);
 else if (choice === "4") run("npm run -s web");
 else if (choice === "5") run("npm run -s areas");
 else if (choice === "6") run("npm run -s parcels -- --dry-run");

@@ -61,6 +61,7 @@ async function serve() {
   const token = randomUUID();
   const page = (await readFile(new URL("./system.html", import.meta.url), "utf8")).replaceAll("SYSTEM_NONCE", token);
   let task = null;
+  const actions = new Map([["/api/update", "update"], ["/api/stop", "stop"], ["/api/collect", "collect"]]);
 
   function run(action) {
     const result = { action, ok: null, output: "" };
@@ -100,7 +101,7 @@ async function serve() {
     }
     if (request.method === "POST") {
       if (request.headers.origin !== system.origin) return response.writeHead(403).end();
-      const action = request.url === "/api/update" ? "update" : request.url === "/api/stop" ? "stop" : null;
+      const action = actions.get(request.url);
       if (!action) return response.writeHead(404).end();
       if (task?.ok === null) return response.writeHead(409).end();
       run(action);

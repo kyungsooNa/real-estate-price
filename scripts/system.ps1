@@ -1,6 +1,6 @@
 ﻿param(
   [Parameter(Mandatory = $true)]
-  [ValidateSet('update', 'stop')]
+  [ValidateSet('update', 'stop', 'collect')]
   [string]$Action
 )
 
@@ -109,6 +109,13 @@ try {
     'stop' {
       Stop-AppServer
       Write-Output '앱을 종료했습니다.'
+    }
+    'collect' {
+      $ErrorActionPreference = 'Continue'
+      & npm.cmd run -s refresh:seoul -- 3 2>&1 | ForEach-Object { $_.ToString() }
+      $code = $LASTEXITCODE
+      $ErrorActionPreference = 'Stop'
+      if ($code -ne 0) { throw '수집 또는 지도 좌표 갱신에 실패한 단계가 있습니다. 작업 기록을 확인해 주세요.' }
     }
   }
 } catch {

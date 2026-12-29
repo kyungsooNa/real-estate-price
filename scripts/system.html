@@ -27,6 +27,7 @@
       <p id="status" role="status">앱 상태 확인 중</p>
       <div class="actions">
         <button type="button" id="update" disabled>최신 코드 받아 재실행</button>
+        <button type="button" id="collect" disabled>서울 25개 구 최근 3개월 수집</button>
         <button type="button" id="stop" disabled>앱 종료</button>
         <a id="open" href="http://127.0.0.1:3000/" target="_blank" rel="noreferrer" hidden>앱 열기</a>
       </div>
@@ -37,11 +38,19 @@
     const headers = { "X-Estate-System-Token": document.querySelector('meta[name="system-token"]').content };
     const status = document.querySelector("#status");
     const output = document.querySelector("#output");
-    const update = document.querySelector("#update");
-    const stop = document.querySelector("#stop");
+    const actionLabels = {
+      update: "최신 코드 확인 및 재실행 중",
+      collect: "서울 25개 구 실거래 수집 및 지도 좌표 갱신 중",
+      stop: "앱 종료 중",
+    };
+    const buttons = Object.keys(actionLabels).map(action => document.getElementById(action));
     const open = document.querySelector("#open");
     let sending = false;
     let refreshing = false;
+
+    function disableActions(disabled) {
+      for (const button of buttons) button.disabled = disabled;
+    }
 
     async function refresh() {
       if (sending || refreshing) return;
@@ -52,12 +61,13 @@
         const { running, task } = await response.json();
         if (sending) return;
         const busy = task?.ok === null;
-        update.disabled = busy;
-        stop.disabled = busy;
+        disableActions(busy);
         open.hidden = !running || busy;
-        status.textContent = busy
-          ? (task.action === "update" ? "최신 코드 확인 및 재실행 중" : "앱 종료 중")
-          : (running ? "아파트 실거래가 앱 실행 중" : "아파트 실거래가 앱 중지됨");
+        const appStatus = running ? "아파트 실거래가 앱 실행 중" : "아파트 실거래가 앱 중지됨";
+        status.textContent = busy ? actionLabels[task.action] : appStatus;
+        if (!busy && task?.action === "collect") {
+          status.textContent += task.ok ? " · 수집 작업 완료" : " · 수집 작업 실패";
+        }
         output.hidden = !task?.output;
         if (task?.output && output.textContent !== task.output) {
           output.textContent = task.output;
@@ -65,8 +75,7 @@
         }
       } catch {
         status.textContent = "시스템 관리 서버와 연결할 수 없습니다.";
-        update.disabled = true;
-        stop.disabled = true;
+        disableActions(true);
       } finally {
         refreshing = false;
       }
@@ -74,8 +83,7 @@
 
     async function send(action) {
       sending = true;
-      update.disabled = true;
-      stop.disabled = true;
+      disableActions(true);
       try {
         const response = await fetch("/api/" + action, { method: "POST", headers });
         if (!response.ok) throw new Error();
@@ -87,8 +95,7 @@
         await refresh();
       }
     }
-    update.addEventListener("click", () => send("update"));
-    stop.addEventListener("click", () => send("stop"));
+    for (const button of buttons) button.addEventListener("click", () => send(button.id));
     refresh();
     setInterval(refresh, 1500);
   </script>
