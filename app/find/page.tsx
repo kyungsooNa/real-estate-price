@@ -8,6 +8,7 @@ import { regionName } from "../../src/regions";
 import { LinkPending } from "../link-pending";
 import { FindMap } from "./find-map";
 import { FoundItem } from "./found-item";
+import { DistrictJump, RegionFields } from "./region-fields";
 
 export const metadata: Metadata = { title: "조건 검색" };
 
@@ -50,22 +51,10 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
           <span>{submitted && !error ? conditions.join(" · ") : "조건 입력"}</span>
           <span className="change">조건 변경</span>
         </summary>
-        <form className="filters" action="/find">
+        <form className="filters" action="/find" autoComplete="off">
           {showMap && <input type="hidden" name="view" value="map" />}
-          <label>지역
-            <select name="region" defaultValue={form.region}>
-              <option value="">전체</option>
-              {districts.map((sggCd) => (
-                <optgroup key={sggCd} label={regionName(sggCd)}>
-                  <option value={sggCd}>{regionName(sggCd)} 전체</option>
-                  {neighborhoods.filter((n) => n.sggCd === sggCd).map((n) => (
-                    <option key={n.umdName} value={`${sggCd}:${n.umdName}`}>{n.umdName}</option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-          <label>전용면적
+          <RegionFields region={form.region} neighborhoods={neighborhoods} />
+          <label className="full">전용면적
             <select name="area" defaultValue={form.area}>
               <option value="">전체</option>
               {AREA_BANDS.map((b) => <option key={b.key} value={b.key}>{b.label}</option>)}
@@ -114,7 +103,17 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
           )}
           {showMap && (
             <>
-              {found.totalCount > MAP_LIMIT && <p className="notice muted">앞의 {MAP_LIMIT}곳만 지도에 표시합니다. 조건을 좁혀 보세요.</p>}
+              {found.totalCount > MAP_LIMIT && (
+                <div className="notice muted">
+                  {form.sort === "price" ? "금액이 낮은" : "최근 거래된"} {MAP_LIMIT}곳만 지도에 표시합니다.{" "}
+                  {!form.region && districts.length > 1 ? (
+                    <>
+                      구를 고르면 더 자세히 볼 수 있습니다.
+                      <DistrictJump options={districts.map((sggCd) => ({ sggCd, href: viewHref({ region: sggCd, view: "map" }) }))} />
+                    </>
+                  ) : "조건을 좁혀 보세요."}
+                </div>
+              )}
               {unlocated > 0 && <p className="notice muted">위치를 찾지 못해 지도에 표시하지 못한 단지가 {unlocated}곳 있습니다. 목록에서는 볼 수 있습니다.</p>}
               {locations.length > 0 && (
                 <FindMap key={JSON.stringify(form)} results={found.results} locations={locations} budget={{ minAmount: filter!.minAmount, maxAmount: filter!.maxAmount }} />

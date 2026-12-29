@@ -2,6 +2,7 @@ import type pg from "pg";
 import { AREA_GROUP_SQL } from "./area";
 import { AREA_GAP_M2 } from "./compare";
 import { recentMonths } from "./collector/months";
+import { SEOUL_DISTRICTS } from "./regions";
 
 export interface Deal {
   dealDate: string;
@@ -69,7 +70,7 @@ const DEAL_COLUMNS = `deal_date AS "dealDate", area_m2::float8 AS "areaM2", amou
 // trades.id는 재수집 때 바뀌므로, 같은 날 거래의 순서는 거래 내용으로 먼저 정한다.
 const NEWEST_FIRST = "deal_date DESC, amount_manwon DESC, floor DESC NULLS LAST, area_m2, id";
 
-/** 공백으로 나눈 모든 단어가 단지명·법정동·주소 어딘가에 있는 단지를 찾는다. */
+/** 공백으로 나눈 모든 단어가 단지명·구·법정동·주소 어딘가에 있는 단지를 찾는다. */
 export async function searchComplexes(pool: pg.Pool, query: string, limit: number): Promise<ComplexSearchResult[]> {
   const words = query.trim().split(/\s+/).map(escapeLike);
   const { rows } = await pool.query<ComplexSearchResult>(
@@ -78,12 +79,14 @@ export async function searchComplexes(pool: pg.Pool, query: string, limit: numbe
      LEFT JOIN LATERAL (
        SELECT ${DEAL_COLUMNS} FROM active_trades t WHERE t.apt_seq = c.apt_seq ORDER BY ${NEWEST_FIRST} LIMIT 1
      ) latest ON true
-     WHERE concat_ws(' ', c.umd_nm, c.name, replace(c.name, ' ', ''), c.jibun, c.road_address) ILIKE ALL ($1::text[])
+     WHERE concat_ws(' ', '서울 ' || ($4::jsonb ->> c.sgg_cd), c.umd_nm, c.name, replace(c.name, ' ', ''), c.jibun, c.road_address) ILIKE ALL ($1::text[])
        -- 정정으로 거래가 모두 사라진 단지는 보여줄 내용이 없다
        AND EXISTS (SELECT 1 FROM trades t WHERE t.apt_seq = c.apt_seq)
-     ORDER BY replace(c.name, ' ', '') ILIKE $2 DESC, c.name, c.umd_nm, c.apt_seq
+     ORDER BY replace(c.name, ' ', '') ILIKE $2 DESC,
+       -- '강남'처럼 구 이름과 겹치는 말은 단지명에 들어 있는 곳을 구 전체보다 먼저 보여준다
+       replace(c.name, ' ', '') ILIKE '%' || $2 DESC, c.name, c.umd_nm, c.apt_seq
      LIMIT $3`,
-    [words.map((w) => `%${w}%`), `${words.join("")}%`, limit],
+    [words.map((w) => `%${w}%`), `${words.join("")}%`, limit, JSON.stringify(SEOUL_DISTRICTS)],
   );
   return rows;
 }

@@ -68,6 +68,9 @@ test("검색: 이름이 같은 단지를 법정동·주소와 함께 구분하�
 test.each([
   ["다른동 래미안", ["B"]],
   ["래미안 다른동", ["B"]],
+  ["강남구 다른동", ["B"]],
+  ["서울 강남구 다른동", ["B"]],
+  ["은평구 다른동", []],
   ["100%", ["C"]],
   ["%%", []],
   ["__", []],
@@ -221,4 +224,15 @@ test("단지 상세: 같은 ㎡대의 최근 유효 계약일에 12억과 13억�
     { area: 84, exactAreas: [84.92, 84.97], latestDeal: { dealDate: "2024-07-10", dayCount: 2,
       minAmountManwon: 120000, maxAmountManwon: 130000, directCount: 1, brokeredCount: 1 } },
   ]);
+});
+
+test("검색: 구 이름과 겹치는 말은 단지명에 있는 곳이 먼저 나온다", async () => {
+  await save("202405", [{ aptSeq: "Z", aptNm: "힐스 강남", umdNm: "하하동" }]);
+  try {
+    const found = (await find("강남")).map((c: { aptSeq: string }) => c.aptSeq);
+    expect(found[0]).toBe("Z");
+    expect(found).toContain("A");
+  } finally {
+    await save("202405", [], { allowEmpty: true });
+  }
 });

@@ -171,7 +171,7 @@ export default async function ComparePage({ searchParams }: {
             {items.map((i) => <input key={i.aptSeq + i.area} type="hidden" name="item" value={`${i.aptSeq}:${i.area}`} />)}
             <input
               type="search" name="q" defaultValue={query} key={query} required minLength={2} maxLength={50}
-              placeholder="단지명, 동, 주소" aria-label="비교할 단지 검색" autoComplete="off"
+              placeholder="단지명, 구·동, 주소" aria-label="비교할 단지 검색" autoComplete="off"
             />
             <button>검색</button>
           </form>
