@@ -22,6 +22,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 <NavLink href="/find">조건 검색</NavLink>
                 <NavLink href="/compare">단지 비교</NavLink>
                 <NavLink href="/watch" badge={<WatchBadge />}>관심 단지</NavLink>
+                {process.env.ESTATE_LOCAL_SYSTEM === "1" &&
+                  <a href="http://127.0.0.1:3001/" target="_blank" rel="noreferrer">시스템 관리</a>}
               </nav>
             </header>
             {children}
