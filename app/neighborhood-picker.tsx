@@ -2,12 +2,8 @@
 
 import Link from "next/link";
 import { useId, useState } from "react";
-import { regionName } from "../src/regions";
+import { findHref, regionName, type Neighborhood } from "../src/regions";
 import { LinkPending } from "./link-pending";
-
-type Neighborhood = { sggCd: string; umdName: string };
-
-const findHref = (region: string) => `/find?${new URLSearchParams({ region, area: "", months: "12" })}`;
 
 export function NeighborhoodPicker({ neighborhoods }: { neighborhoods: Neighborhood[] }) {
   const id = useId();

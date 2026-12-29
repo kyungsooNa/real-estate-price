@@ -5,9 +5,10 @@ import { cache } from "react";
 import { formatAreaGroup, toAreaGroup } from "../../../src/area";
 import { compareHref, pickArea } from "../../../src/compare";
 import { getPool } from "../../../src/db";
+import { AREA_BANDS } from "../../../src/find";
 import { formatAmount, formatDate, formatElapsed, formatFloor, formatLatestDayPrice, formatMonth } from "../../../src/format";
 import { getComplex, getEventCursor, getTrend, getYearlyMedians, listTrades, type YearlyMedian } from "../../../src/queries";
-import { placeName } from "../../../src/regions";
+import { findHref, placeName } from "../../../src/regions";
 import { ComplexName } from "../../complex-name";
 import { AreaSelect } from "../../area-select";
 import { LinkPending } from "../../link-pending";
@@ -49,6 +50,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
   const page = /^[1-9]\d{0,4}$/.test(String(query.page)) ? Number(query.page) : 1;
 
   const { area } = selected;
+  const band = AREA_BANDS.find((b) => area >= b.min && (b.max === null || area < b.max));
   const mixed = selected.exactAreas.length > 1;
   // 거래보다 먼저 읽어야 그 사이의 변경을 이미 본 것으로 치지 않는다.
   const cursor = await getEventCursor(getPool());
@@ -129,6 +131,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
           <p className="actions">
             <WatchButton key={`${complex.aptSeq}:${area}`} aptSeq={complex.aptSeq} area={area} cursor={cursor} />
             <Link href={compareHref([{ aptSeq: complex.aptSeq, area }])}>다른 단지와 비교하기</Link>
+            <Link href={findHref(`${complex.sggCd}:${complex.umdName}`, band?.key)}>{complex.umdName} 비슷한 면적 보기</Link>
           </p>
 
           {trend.missingMonths.length > 0 && (

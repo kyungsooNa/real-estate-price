@@ -3,8 +3,9 @@ import { getPool } from "../src/db";
 import { formatMonth } from "../src/format";
 import { isValidSearchQuery } from "../src/http";
 import { getCoverage, listNeighborhoods, listRecentDeals, searchComplexes } from "../src/queries";
-import { regionsLabel } from "../src/regions";
+import { findHref, matchRegions, regionsLabel } from "../src/regions";
 import { ComplexList } from "./complex-list";
+import { LinkPending } from "./link-pending";
 import { NeighborhoodPicker } from "./neighborhood-picker";
 import { WatchNotice } from "./watch/watch-provider";
 
@@ -19,9 +20,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
     getCoverage(getPool()),
     valid ? searchComplexes(getPool(), query, LIMIT) : [],
     query ? [] : listRecentDeals(getPool(), RECENT_LIMIT),
-    query ? [] : listNeighborhoods(getPool()),
+    !query || valid ? listNeighborhoods(getPool()) : [],
   ]);
 
+  const regions = valid ? matchRegions(query, neighborhoods) : [];
   const samePeriod = coverage.every((c) => c.from === coverage[0]!.from && c.to === coverage[0]!.to);
   // 갱신이 늦은 구가 가려지지 않게 가장 오래된 날짜를 쓴다.
   const oldestUpdate = coverage.map((c) => c.collectedAt).sort((a, b) => a.getTime() - b.getTime())[0];
@@ -49,6 +51,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
       )}
 
       {query && !valid && <p className="notice">검색어를 2~50자로 입력해 주세요.</p>}
+      {regions.length > 0 && (
+        <section style={{ marginTop: 24 }}>
+          <h2>지역으로 보기</h2>
+          <p className="muted">최근 12개월 동안 거래된 단지를 최근 거래순으로 봅니다.</p>
+          <nav className="chips" aria-label="검색어와 같은 지역" style={{ marginTop: 8 }}>
+            {regions.map((r) => <Link key={r.region} href={findHref(r.region)}>{r.label}<LinkPending /></Link>)}
+          </nav>
+        </section>
+      )}
       {valid && results.length === 0 && (
         <p className="notice">‘{query}’에 맞는 단지가 없습니다. 단지명 일부나 동 이름으로 찾아보세요.</p>
       )}
@@ -64,7 +75,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
           <ComplexList label="최근 계약된 거래" items={recent} />
         </section>
       )}
-      {neighborhoods.length > 0 && (
+      {!query && neighborhoods.length > 0 && (
         <section style={{ marginTop: 32 }}>
           <h2>동네별로 보기</h2>
           <p className="muted">최근 12개월 동안 거래된 단지를 봅니다.</p>

@@ -2,9 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { regionName } from "../../src/regions";
-
-type Neighborhood = { sggCd: string; umdName: string };
+import { regionName, type Neighborhood } from "../../src/regions";
 
 const byName = (a: string, b: string) => regionName(a).localeCompare(regionName(b), "ko-KR");
 

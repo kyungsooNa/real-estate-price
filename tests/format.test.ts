@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { monthTicks, niceTicks } from "../src/chart-scale";
 import { formatAmount, formatLatestDayPrice, formatShortAmount } from "../src/format";
-import { placeName, regionsLabel } from "../src/regions";
+import { matchRegions, placeName, regionsLabel } from "../src/regions";
 
 test.each([
   [2, 120000, 130000, "2건 · 12억~13억"],
@@ -44,4 +44,22 @@ test("같은 이름의 동은 구 이름으로 구분하고, 수집 지역은 �
   expect(regionsLabel(["11680"])).toBe("서울 강남구");
   expect(regionsLabel(["11680", "11380"])).toBe("서울 2개 구");
   expect(regionsLabel(["11680", "99999"])).toBe("2개 지역");
+});
+
+test.each([
+  ["강남구", ["11680"]],
+  ["강남", ["11680"]],
+  ["서울 강남구", ["11680"]],
+  ["신사동", ["11380:신사동", "11680:신사동"]],
+  ["신사", ["11380:신사동", "11680:신사동"]],
+  ["강남구 신사동", ["11680:신사동"]],
+  ["서울시 은평 신사동", ["11380:신사동"]],
+  ["강남구 역촌동", []],
+  ["신사동 래미안", []],
+  ["서울", []],
+  ["중", []],
+])("지역 이름 검색: %s", (query, expected) => {
+  const neighborhoods = [["11140", "신당동"], ["11380", "신사동"], ["11380", "역촌동"], ["11680", "신사동"]]
+    .map(([sggCd, umdName]) => ({ sggCd: sggCd!, umdName: umdName! }));
+  expect(matchRegions(query, neighborhoods).map((r) => r.region)).toEqual(expected);
 });

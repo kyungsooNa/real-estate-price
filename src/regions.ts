@@ -40,3 +40,28 @@ export function regionsLabel(codes: string[]): string {
   if (codes.length === 1) return regionName(codes[0]!);
   return codes.every((code) => SEOUL_DISTRICTS[code]) ? `서울 ${codes.length}개 구` : `${codes.length}개 지역`;
 }
+
+export interface Neighborhood {
+  sggCd: string;
+  umdName: string;
+}
+
+/** 지역의 최근 12개월 거래를 보는 조건 검색 주소. region은 '11680' 또는 '11680:신사동' */
+export const findHref = (region: string, area = "") => `/find?${new URLSearchParams({ region, area, months: "12" })}`;
+
+/** 검색어 전체가 지역 이름이면 그 지역을 준다. '강남', '서울 강남구', '신사동', '강남구 신사동' */
+export function matchRegions(query: string, neighborhoods: Neighborhood[]): { region: string; label: string }[] {
+  const words = query.trim().split(/\s+/).filter((word, i) => i > 0 || !/^서울(시|특별시)?$/.test(word));
+  const same = (name: string, suffix: string, word?: string) =>
+    word === name || (word !== undefined && word.length > 1 && word + suffix === name);
+  const inDistrict = (sggCd: string, word?: string) => same(SEOUL_DISTRICTS[sggCd] ?? "", "구", word);
+
+  if (words.length === 0 || words.length > 2) return [];
+  const dongs = neighborhoods
+    .filter((n) => same(n.umdName, "동", words.at(-1)) && (words.length === 1 || inDistrict(n.sggCd, words[0])))
+    .map((n) => ({ region: `${n.sggCd}:${n.umdName}`, label: placeName(n) }));
+  const districts = words.length > 1 ? [] : [...new Set(neighborhoods.map((n) => n.sggCd))]
+    .filter((sggCd) => inDistrict(sggCd, words[0]))
+    .map((sggCd) => ({ region: sggCd, label: `${SEOUL_DISTRICTS[sggCd]} 전체` }));
+  return [...districts, ...dongs];
+}
