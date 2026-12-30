@@ -3,7 +3,7 @@ import { getPool } from "../src/db";
 import { parseFind } from "../src/find";
 import { formatMonth } from "../src/format";
 import { isValidSearchQuery } from "../src/http";
-import { findTrades, getCoverage, getLocations, listNeighborhoods, listRecentDeals, searchComplexes } from "../src/queries";
+import { findTrades, getCoverage, getLocations, hasLocations, listNeighborhoods, listRecentDeals, searchComplexes } from "../src/queries";
 import { findHref, matchRegions, regionsLabel } from "../src/regions";
 import { ComplexList } from "./complex-list";
 import { FindMap } from "./find/find-map";
@@ -19,8 +19,8 @@ const HOME_MAP_PARAMS = { region: "11", months: "3", view: "map" };
 
 async function getHomeMap() {
   const { filter } = parseFind(HOME_MAP_PARAMS);
-  if (!filter) return null;
   const pool = getPool();
+  if (!filter || !(await hasLocations(pool))) return null;
   const { results } = await findTrades(pool, filter, { page: 1, limit: HOME_MAP_LIMIT });
   if (!results.length) return null;
   const locations = await getLocations(pool, [...new Set(results.map(({ aptSeq }) => aptSeq))]);
