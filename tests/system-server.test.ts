@@ -1,8 +1,9 @@
-import { spawn } from "node:child_process";
+import { ChildProcess, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createSystemServer } from "../scripts/system-server.mjs";
 
@@ -27,10 +28,10 @@ afterEach(async () => {
 async function withSystem(exitCode: number, verify: (api: {
   status: () => Promise<Status>;
   run: (action: "collect" | "stop") => Promise<void>;
-}) => Promise<void>) {
+}) => Promise<void>, startWorker = () => spawn(process.execPath, ["-e", `process.exitCode = ${exitCode}`])) {
   const server = await createSystemServer({
     historyFile,
-    startWorker: () => spawn(process.execPath, ["-e", `process.exitCode = ${exitCode}`]),
+    startWorker,
     checkApp: async () => true,
   });
   try {
@@ -94,4 +95,25 @@ test("저장할 수 없어도 현재 수집 결과와 저장 오류를 관리 �
     expect(result.lastCollection).toMatchObject({ ok: true });
     expect(result.task?.output).toContain("마지막 수집 결과를 파일에 저장하지 못했습니다.");
   });
+});
+
+test("백그라운드 DB가 출력 파이프를 열어 둬도 수집 종료와 마지막 로그를 기록한다", async () => {
+  const startWorker = () => {
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const stderr = new PassThrough();
+    const stdio: ChildProcessWithoutNullStreams["stdio"] = [stdin, stdout, stderr, null, null];
+    const worker = Object.assign(new ChildProcess(), { stdin, stdout, stderr, stdio });
+    setImmediate(() => {
+      worker.stdout.write("지도 좌표 갱신 완료\n");
+      worker.emit("exit", 0, null);
+    });
+    return worker;
+  };
+  await withSystem(0, async ({ status, run }) => {
+    await run("collect");
+    const result = await status();
+    expect(result.task?.output).toContain("지도 좌표 갱신 완료");
+    expect(result.lastCollection).toMatchObject({ ok: true });
+  }, startWorker);
 });

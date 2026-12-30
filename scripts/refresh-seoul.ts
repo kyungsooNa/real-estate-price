@@ -9,6 +9,11 @@ function runCommand(command: string): boolean {
 }
 
 export function refreshSeoul(months: Months, run: RunCommand = runCommand, allowMissingParcels = false): boolean {
+  if (!run("node --env-file-if-exists=.env scripts/start-local-db.mjs")) {
+    console.error("로컬 DB를 시작하지 못했습니다. 위 오류를 확인해 주세요.");
+    return false;
+  }
+
   if (!run("npm run -s db:migrate")) {
     console.error("DB 준비에 실패했습니다. 위 오류와 DATABASE_URL을 확인해 주세요.");
     return false;
