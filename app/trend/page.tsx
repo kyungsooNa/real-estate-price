@@ -8,7 +8,9 @@ import {
 } from "../../src/price-change";
 import { getCoverage } from "../../src/queries";
 import { districtName, findHref, groupDistricts, regionName } from "../../src/regions";
+import { getMonthlyVolume } from "../../src/volume";
 import { LinkPending } from "../link-pending";
+import { VolumeChart } from "./volume-chart";
 
 interface Props {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -49,8 +51,9 @@ export default async function TrendPage({ searchParams }: Props) {
     );
   }
   const period = changePeriod(weeks);
-  const [pairs, missingMonths] = await Promise.all([
+  const [pairs, missingMonths, volumes] = await Promise.all([
     getPairChanges(getPool(), region, period), getMissingMonths(getPool(), region, period),
+    getMonthlyVolume(getPool(), region),
   ]);
   const isDistrict = region.length > 2;
   const total = summarizeChanges(pairs);
@@ -86,6 +89,12 @@ export default async function TrendPage({ searchParams }: Props) {
         <p className="muted">
           {formatDate(period.from)}~{formatDate(period.to)} 계약, 직전 {BASE_WEEKS}주 대비 · <span className="nowrap">단지·면적 {total.pairs.toLocaleString("ko-KR")}곳 비교</span>
         </p>
+      </section>
+
+      <section className="card">
+        <h2>월별 거래량</h2>
+        <p className="muted">{regionName(region)} · 최근 12개월 계약</p>
+        <VolumeChart volumes={volumes} />
       </section>
 
       <section className="card">

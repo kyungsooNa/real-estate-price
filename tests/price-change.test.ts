@@ -3,6 +3,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { replaceMonth } from "../src/collector/store";
 import { parseTrade, type RawItem } from "../src/molit/parse";
 import { changePeriod, formatChange, getMissingMonths, getPairChanges, groupChanges, summarizeChanges } from "../src/price-change";
+import { getMonthlyVolume } from "../src/volume";
 import { createTestDb } from "./db";
 import { item } from "./helpers";
 
@@ -58,4 +59,16 @@ test("두 기간에 모두 거래된 같은 단지·면적만 비교하고 해�
   expect(pairs[0]!.change).toBeCloseTo(0.1); // 11억 → 12억 1,000만원
   expect(await getPairChanges(pool, "41", period)).toEqual([]);
   expect(await getMissingMonths(pool, "11680", period)).toEqual(["202404"]);
+});
+
+test("월별 거래량은 해제를 빼고, 신고 기한이 남은 달과 수집하지 않은 달을 구분한다", async () => {
+  const volumes = await getMonthlyVolume(pool, "11", NOW);
+  expect(volumes).toHaveLength(12);
+  expect(volumes.slice(-3)).toEqual([
+    { month: "202404", tradeCount: 0, state: "missing" },
+    { month: "202405", tradeCount: 4, state: "open" }, // 5월 31일 계약은 6월 30일까지 신고할 수 있다
+    { month: "202406", tradeCount: 2, state: "open" },
+  ]);
+  const nextDay = await getMonthlyVolume(pool, "11680", new Date("2024-06-30T15:00:00Z")); // 한국 시간 7월 1일
+  expect(nextDay.at(-3)).toEqual({ month: "202405", tradeCount: 4, state: "complete" });
 });

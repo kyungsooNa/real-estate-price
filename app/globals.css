@@ -199,6 +199,21 @@ td { font-variant-numeric: tabular-nums; }
 .up { color: var(--up); }
 .down { color: var(--down); }
 .flat { color: var(--text-2); font-weight: 500; }
+.volume { margin-top: 20px; }
+.volume .plot { position: relative; height: 160px; }
+.volume .tick { position: absolute; left: 44px; right: 0; border-top: 1px solid var(--line); }
+.volume .tick span { position: absolute; right: 100%; padding-right: 8px; transform: translateY(-50%); }
+.volume .tick span, .volume .months { color: var(--text-2); font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.volume .bars { position: absolute; inset: 0 0 0 44px; display: flex; }
+.volume .slot { flex: 1; display: flex; align-items: flex-end; justify-content: center; }
+.volume .slot.missing { background: var(--missing); }
+.volume .bar { width: calc(100% - 4px); max-width: 24px; background: var(--series); border-radius: 4px 4px 0 0; }
+.volume .open .bar { background: color-mix(in srgb, var(--series) 45%, var(--surface)); }
+.volume .on .bar { outline: 2px solid var(--text); }
+.volume .months { display: flex; margin: 8px 0 12px 44px; height: 12px; }
+.volume .months span { flex: 1; display: flex; justify-content: center; }
+.volume-table { margin-top: 8px; }
+.volume-table summary { padding: 8px 0; cursor: pointer; }
 .change-hero strong { font-size: 1.75rem; font-weight: 700; line-height: 1.4; }
 .changes th:not(:first-child), .changes td:not(:first-child) { text-align: right; white-space: nowrap; }
 .changes th:last-child, .changes td:last-child { padding-right: 0; }
