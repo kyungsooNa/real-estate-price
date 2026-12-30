@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cache } from "react";
 import { formatAreaGroup } from "../../src/area";
 import { compareCautions, compareHref, comparePeriodStats, MAX_COMPARE, parseItems, pickArea, type CompareItem } from "../../src/compare";
 import { getPool } from "../../src/db";
@@ -12,13 +13,14 @@ import { ComplexName } from "../complex-name";
 import { LinkPending } from "../link-pending";
 import { WatchPicks } from "./watch-picks";
 
-export const metadata: Metadata = { title: "단지 비교" };
+/** 제목과 본문이 같은 단지를 두 번 조회하지 않게 한다. */
+const loadComplex = cache((aptSeq: string) => getComplex(getPool(), aptSeq));
 
 const SEARCH_LIMIT = 20;
 const SIMILAR_LIMIT = 5;
 
 async function loadEntry({ aptSeq, area }: CompareItem, now: Date) {
-  const complex = await getComplex(getPool(), aptSeq);
+  const complex = await loadComplex(aptSeq);
   const selected = complex && pickArea(complex.areas, area);
   if (!selected) return null;
   const trend = await getTrend(getPool(), aptSeq, { area: selected.area, months: 12, now });
@@ -29,9 +31,18 @@ async function loadEntry({ aptSeq, area }: CompareItem, now: Date) {
   };
 }
 
-export default async function ComparePage({ searchParams }: {
+interface Props {
   searchParams: Promise<{ item?: string | string[]; q?: string | string[] }>;
-}) {
+}
+
+/** 탭과 즐겨찾기에서 어느 단지를 비교했는지 구분되게 한다. */
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const aptSeqs = new Set(parseItems((await searchParams).item).map((i) => i.aptSeq));
+  const names = (await Promise.all([...aptSeqs].map(loadComplex))).flatMap((c) => c?.name ?? []);
+  return { title: names.length > 0 ? `${names.join(", ")} 비교` : "단지 비교" };
+}
+
+export default async function ComparePage({ searchParams }: Props) {
   const params = await searchParams;
   const requested = parseItems(params.item);
   const query = [params.q].flat()[0]?.trim() ?? "";

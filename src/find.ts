@@ -1,3 +1,4 @@
+import { regionName } from "./regions";
 import type { TradeFilter } from "./queries";
 
 export const PERIODS = [3, 6, 12, 36];
@@ -73,6 +74,18 @@ export function parseFind(params: Params): { form: FindForm; submitted: boolean;
 function toManwon(value: string): number | null | undefined {
   if (value === "") return null;
   return /^\d{1,3}(\.\d{1,4})?$/.test(value) ? Math.round(Number(value) * 10_000) : undefined;
+}
+
+/** 조건을 한 줄로 적는다. */
+export function findLabel(form: ReturnType<typeof parseFind>["form"]): string {
+  const [min, max] = [form.min && `${form.min}억`, form.max && `${form.max}억`];
+  return [
+    form.region ? [regionName(form.region.slice(0, 5)), form.region.slice(6)].filter(Boolean).join(" ") : "전체 지역",
+    AREA_BANDS.find((b) => b.key === form.area)?.label ?? "모든 면적",
+    min && max ? `${min}~${max}` : max ? `${max} 이하` : min ? `${min} 이상` : "금액 제한 없음",
+    `최근 ${form.months}개월`,
+    form.sort === "price" && "낮은 금액순",
+  ].filter(Boolean).join(" · ");
 }
 
 export interface LastFind {

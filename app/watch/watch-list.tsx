@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatAreaGroup } from "../../src/area";
+import { compareHref, MAX_COMPARE } from "../../src/compare";
 import { formatAmount, formatDate, formatElapsed, formatFloor } from "../../src/format";
 import { placeName } from "../../src/regions";
 import { isSame, unseenEvents, type WatchItem } from "../../src/watchlist";
 import { ComplexName } from "../complex-name";
+import { LinkPending } from "../link-pending";
 import { updateWatchlist } from "./use-watchlist";
 import { useWatch } from "./watch-provider";
 
@@ -39,6 +41,7 @@ function MoreEvents({ remaining, load }: { remaining: number; load: () => Promis
 export function WatchList() {
   const { items, key, data, failed, refresh, loadMore } = useWatch();
   useEffect(() => refresh(STALE_MS), [refresh]);
+  const [picked, setPicked] = useState<string[]>([]);
 
   if (items === null) return <p className="notice muted">불러오는 중입니다.</p>;
   if (items.length === 0) {
@@ -62,6 +65,13 @@ export function WatchList() {
     const update = data.updates.find((u) => isSame(item, u));
     return { item, update, unseen: unseenEvents(item, data.updates) };
   });
+  const keyOf = (item: WatchItem) => `${item.aptSeq}:${item.area}`;
+  const comparable = rows.filter(({ update }) => update).length > 1;
+  // 고른 뒤에 뺀 단지는 비교하지 않는다. 고른 순서대로 비교표에 놓는다.
+  const chosen = picked.flatMap((k) => rows.find(({ item, update }) => update && keyOf(item) === k)?.item ?? []);
+  const toggle = (item: WatchItem) => setPicked(
+    chosen.some((c) => isSame(c, item)) ? chosen.filter((c) => !isSame(c, item)).map(keyOf) : [...chosen, item].map(keyOf),
+  );
   const total = data.updates.reduce((sum, row) => sum + row.unreadCount, 0);
   const allLoaded = rows.every(({ update, unseen }) => !update || unseen.length === update.unreadCount);
   const remove = (target: WatchItem) => updateWatchlist((list) => list.filter((i) => !isSame(i, target)));
@@ -104,6 +114,15 @@ export function WatchList() {
               빼기
             </button>
           </div>
+          {comparable && update && (
+            <label className="pick">
+              <input
+                type="checkbox" checked={chosen.some((c) => isSame(c, item))} onChange={() => toggle(item)}
+                disabled={chosen.length >= MAX_COMPARE && !chosen.some((c) => isSame(c, item))}
+              />
+              <span>비교에 담기<span className="sr-only"> {update.name} {formatAreaGroup(item.area)}</span></span>
+            </label>
+          )}
           {unseen.length > 0 && (
             <ul className="events" aria-label="확인하지 않은 소식">
               {unseen.map((e) => (
@@ -120,6 +139,12 @@ export function WatchList() {
           )}
         </section>
       ))}
+      {comparable && chosen.length > 0 && (
+        <div className="compare-bar" role="region" aria-label="비교할 단지">
+          <p aria-live="polite">{chosen.length < 2 ? "한 곳 더 고르면 비교할 수 있습니다." : `${chosen.length}곳 고름 (최대 ${MAX_COMPARE}곳)`}</p>
+          {chosen.length > 1 && <Link className="button" href={compareHref(chosen)}>비교하기<LinkPending /></Link>}
+        </div>
+      )}
     </>
   );
 }

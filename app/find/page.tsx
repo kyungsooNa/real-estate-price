@@ -1,22 +1,30 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getPool } from "../../src/db";
-import { AREA_BANDS, parseFind, PERIODS, SORTS } from "../../src/find";
+import { AREA_BANDS, findLabel, parseFind, PERIODS, SORTS } from "../../src/find";
 import { formatMonth } from "../../src/format";
 import { findTrades, getLocations, hasLocations, listNeighborhoods } from "../../src/queries";
-import { regionName } from "../../src/regions";
 import { LinkPending } from "../link-pending";
 import { FindMap } from "./find-map";
 import { FoundItem } from "./found-item";
 import { LastFind, RememberFind } from "./last-find";
 import { DistrictJump, RegionFields } from "./region-fields";
 
-export const metadata: Metadata = { title: "조건 검색" };
 
 const PAGE_SIZE = 30;
 const MAP_LIMIT = 500;
 
-export default async function FindPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+interface Props {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+/** 탭과 즐겨찾기에서 어떤 조건인지 구분되게 한다. */
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const { form, filter } = parseFind(await searchParams);
+  return { title: filter ? `${findLabel(form)} 조건 검색` : "조건 검색" };
+}
+
+export default async function FindPage({ searchParams }: Props) {
   const params = await searchParams;
   const { form, submitted, filter, error } = parseFind(params);
   const page = /^[1-9]\d{0,3}$/.test(String(params.page)) ? Number(params.page) : 1;
@@ -32,14 +40,7 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
   // 시·도만 골랐거나 전체 지역일 때 더 좁힐 수 있는 시군구
   const districts = form.region.length > 2 ? [] : [...new Set(neighborhoods.map((n) => n.sggCd))].filter((code) => code.startsWith(form.region));
   const hasResults = !!found && found.results.length > 0;
-  const [min, max] = [form.min && `${form.min}억`, form.max && `${form.max}억`];
-  const conditions = [
-    form.region ? [regionName(form.region.slice(0, 5)), form.region.slice(6)].filter(Boolean).join(" ") : "전체 지역",
-    AREA_BANDS.find((b) => b.key === form.area)?.label ?? "모든 면적",
-    min && max ? `${min}~${max}` : max ? `${max} 이하` : min ? `${min} 이상` : "금액 제한 없음",
-    `최근 ${form.months}개월`,
-    form.sort === "price" && "낮은 금액순",
-  ].filter(Boolean);
+  const conditions = findLabel(form);
   const viewHref = (view: Record<string, string>) => `/find?${new URLSearchParams({ ...form, ...view })}`;
   const pageHref = (next: number) => `/find?${new URLSearchParams({ ...form, page: String(next) })}`;
 
@@ -49,11 +50,11 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
       <p className="muted">예산과 면적에 맞는 실제 거래가 어느 단지에서 있었는지 찾습니다.</p>
 
       {!submitted && <LastFind />}
-      {hasResults && <RememberFind query={new URLSearchParams({ ...form }).toString()} label={conditions.join(" · ")} />}
+      {hasResults && <RememberFind query={new URLSearchParams({ ...form }).toString()} label={conditions} />}
 
       <details className="card find-form" key={JSON.stringify([form, page])} open={!hasResults}>
         <summary>
-          <span>{submitted && !error ? conditions.join(" · ") : "조건 입력"}</span>
+          <span>{submitted && !error ? conditions : "조건 입력"}</span>
           <span className="change">조건 변경</span>
         </summary>
         <form className="filters" action="/find" autoComplete="off">

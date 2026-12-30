@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { replaceMonth } from "../src/collector/store";
-import { AREA_BANDS, parseFind, parseLastFind } from "../src/find";
+import { AREA_BANDS, parseFind, findLabel, parseLastFind } from "../src/find";
 import { parseTrade, type RawItem } from "../src/molit/parse";
 import { clusterByScreen } from "../src/map-cluster";
 import { findTrades, getLocations, hasLocations, listNeighborhoods, type TradeFilter } from "../src/queries";
@@ -123,4 +123,10 @@ test("지난 조건은 지금도 올바를 때만 다시 쓴다", () => {
   for (const broken of [null, "{", "[]", JSON.stringify({ query: 1, label: "" }), JSON.stringify({ ...last, query: "area=999" }), JSON.stringify({ ...last, query: "" })]) {
     expect(parseLastFind(broken)).toBeNull();
   }
+});
+
+test("조건을 한 줄로 적는다", () => {
+  const label = (params: Record<string, string>) => findLabel(parseFind(params).form);
+  expect(label({ region: "11680:신사동", area: "84", max: "15", sort: "price" })).toMatch(/^서울 강남구 신사동 · 84㎡.* · 15억 이하 · 최근 12개월 · 낮은 금액순$/);
+  expect(label({ min: "5", max: "10" })).toMatch(/^전체 지역 · .* · 5억~10억 · /);
 });
