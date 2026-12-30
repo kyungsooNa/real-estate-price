@@ -26,6 +26,12 @@ npm run dev
 자동 시작 설정이 된 로컬 PostgreSQL이 꺼져 있으면 수집 전에 켭니다.
 마지막 수집의 결과와 종료 시각은 관리 서버를 다시 시작한 뒤에도 표시됩니다.
 
+### 윈도우 매일 수집
+
+`powershell.exe -NoProfile -File scripts/register-daily-collection.ps1`을 실행하면 작업 스케줄러의 `ApartmentPrice-DailySeoul`에 매일 오전 4시 17분(윈도우 현지 시각) 수집이 등록됩니다. 다른 시각을 쓰려면 등록할 때 `-At 07:30:00`처럼 지정합니다.
+
+윈도우에 로그인한 상태에서 실행되며 웹앱은 꺼져 있어도 됩니다. 설정된 로컬 PostgreSQL을 켠 뒤 서울 최근 3개월 실거래와 지도 좌표를 갱신합니다. 마지막 실행 기록은 `%LOCALAPPDATA%\ApartmentPrice\daily-collection.log`에 남습니다.
+
 ## 수집
 
 ```bash
