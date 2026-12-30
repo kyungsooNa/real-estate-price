@@ -6,3 +6,10 @@ export const toAreaGroup = (areaM2: number) => Math.trunc(areaM2);
 export const AREA_GROUP_SQL = "trunc(area_m2)";
 
 export const formatAreaGroup = (area: number) => `${area}㎡대`;
+
+/** 전용면적 구간: min 이상, max 미만. null이면 제한이 없다. */
+export interface AreaRange {
+  min: number | null;
+  max: number | null;
+}
+export const ALL_AREAS: AreaRange = { min: null, max: null };

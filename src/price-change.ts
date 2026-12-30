@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { AREA_GROUP_SQL } from "./area";
+import { ALL_AREAS, AREA_GROUP_SQL, type AreaRange } from "./area";
 
 /** 최근 몇 주를 볼지 */
 export const CHANGE_WEEKS = [1, 4, 12];
@@ -75,7 +75,9 @@ export function changePeriod(weeks: number, now = new Date()): ChangePeriod {
  * 두 기간에 모두 거래된 단지·면적만 비교한다. 지역 평균끼리 비교하면 어느 단지가 팔렸는지에 따라 수치가 바뀐다.
  * region은 시·도(11) 또는 시군구(11680) 코드. 해제 건은 제외한다.
  */
-export async function getPairChanges(pool: pg.Pool, region: string, { baseFrom, from, to }: ChangePeriod): Promise<PairChange[]> {
+export async function getPairChanges(
+  pool: pg.Pool, region: string, { baseFrom, from, to }: ChangePeriod, area: AreaRange = ALL_AREAS,
+): Promise<PairChange[]> {
   const { rows } = await pool.query<PairChange>(
     `WITH pairs AS (
        SELECT t.apt_seq,
@@ -84,11 +86,12 @@ export async function getPairChanges(pool: pg.Pool, region: string, { baseFrom, 
               (count(*) FILTER (WHERE t.deal_date >= $2))::int AS trades
        FROM active_trades t
        WHERE t.deal_date BETWEEN $1 AND $3 AND starts_with(t.sgg_cd, $4)
+         AND ($5::numeric IS NULL OR t.area_m2 >= $5) AND ($6::numeric IS NULL OR t.area_m2 < $6)
        GROUP BY t.apt_seq, ${AREA_GROUP_SQL}
      )
      SELECT c.sgg_cd AS "sggCd", c.umd_nm AS "umdName", p.recent / p.base - 1 AS change, p.trades AS "tradeCount"
      FROM pairs p JOIN complexes c USING (apt_seq) WHERE p.recent IS NOT NULL AND p.base IS NOT NULL`,
-    [baseFrom, from, to, region],
+    [baseFrom, from, to, region, area.min, area.max],
   );
   return rows;
 }

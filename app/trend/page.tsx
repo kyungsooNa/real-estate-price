@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getPool } from "../../src/db";
+import { AREA_BANDS } from "../../src/find";
 import { formatDate, formatMonth } from "../../src/format";
 import {
   BASE_WEEKS, CHANGE_WEEKS, changePeriod, DEFAULT_WEEKS, formatChange, getMissingMonths, getPairChanges, groupChanges, MIN_PAIRS,
@@ -10,24 +11,25 @@ import { getCoverage } from "../../src/queries";
 import { districtName, findHref, groupDistricts, regionName } from "../../src/regions";
 import { getMonthlyVolume } from "../../src/volume";
 import { LinkPending } from "../link-pending";
+import { BandSelect } from "./band-select";
 import { VolumeChart } from "./volume-chart";
 
 interface Props {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-/** 주소의 지역과 기간. 수집하지 않은 지역이면 첫 시·도로 둔다. */
+/** 주소의 지역, 기간, 면적대. 수집하지 않은 지역이면 첫 시·도로 둔다. */
 async function readParams(searchParams: Props["searchParams"]) {
   const params = await searchParams;
   const provinces = groupDistricts((await getCoverage(getPool())).map((c) => c.sggCd));
   const region = [...provinces.map((p) => p.province), ...provinces.flatMap((p) => p.districts)]
     .find((code) => code === params.region) ?? provinces[0]?.province;
-  return { provinces, region, weeks: CHANGE_WEEKS.find((w) => String(w) === params.weeks) ?? DEFAULT_WEEKS };
+  return { provinces, region, weeks: CHANGE_WEEKS.find((w) => String(w) === params.weeks) ?? DEFAULT_WEEKS, band: AREA_BANDS.find((b) => b.key === params.area) };
 }
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
-  const { region } = await readParams(searchParams);
-  return { title: region ? `${regionName(region)} 시세 동향` : "시세 동향" };
+  const { region, band } = await readParams(searchParams);
+  return { title: region ? `${[regionName(region), band?.label].filter(Boolean).join(" ")} 시세 동향` : "시세 동향" };
 }
 
 function Change({ summary: { change, clear } }: { summary: ChangeSummary }) {
@@ -41,7 +43,7 @@ function Change({ summary: { change, clear } }: { summary: ChangeSummary }) {
 }
 
 export default async function TrendPage({ searchParams }: Props) {
-  const { provinces, region, weeks } = await readParams(searchParams);
+  const { provinces, region, weeks, band } = await readParams(searchParams);
   if (!region) {
     return (
       <main>
@@ -52,15 +54,16 @@ export default async function TrendPage({ searchParams }: Props) {
   }
   const period = changePeriod(weeks);
   const [pairs, missingMonths, volumes] = await Promise.all([
-    getPairChanges(getPool(), region, period), getMissingMonths(getPool(), region, period),
-    getMonthlyVolume(getPool(), region),
+    getPairChanges(getPool(), region, period, band), getMissingMonths(getPool(), region, period),
+    getMonthlyVolume(getPool(), region, band),
   ]);
   const isDistrict = region.length > 2;
   const total = summarizeChanges(pairs);
   const rows = groupChanges(pairs, isDistrict ? (p) => p.umdName : (p) => p.sggCd, isDistrict ? undefined : districtName);
   const unit = isDistrict ? "동" : region === "11" ? "구" : "시·군·구";
-  const href = (next: { region?: string; weeks?: number }) =>
-    `/trend?${new URLSearchParams({ region: next.region ?? region, weeks: String(next.weeks ?? weeks) })}`;
+  const href = (next: { region?: string; weeks?: number; area?: string }) => `/trend?${new URLSearchParams({
+    region: next.region ?? region, weeks: String(next.weeks ?? weeks), area: next.area ?? band?.key ?? "",
+  })}`;
 
   return (
     <main>
@@ -78,13 +81,17 @@ export default async function TrendPage({ searchParams }: Props) {
           <Link key={w} href={href({ weeks: w })} aria-current={w === weeks || undefined} scroll={false}>최근 {w}주<LinkPending /></Link>
         ))}
       </nav>
+      <BandSelect
+        value={band?.key ?? ""}
+        options={[{ key: "", label: "모든 면적" }, ...AREA_BANDS].map(({ key, label }) => ({ key, label, href: href({ area: key }) }))}
+      />
       {missingMonths.length > 0 && (
         <p className="notice">아직 수집하지 않은 달이 있어 수치가 불완전할 수 있습니다. ({missingMonths.map(formatMonth).join(", ")})</p>
       )}
 
       <section className="card" aria-label="지역 전체 변동률">
         {isDistrict && <p><Link href={href({ region: region.slice(0, 2) })}>← {regionName(region.slice(0, 2))}</Link></p>}
-        <h2>{regionName(region)}</h2>
+        <h2>{regionName(region)}{band && <span className="nowrap"> · {band.label}</span>}</h2>
         <p className="change-hero"><Change summary={total} /></p>
         <p className="muted">
           {formatDate(period.from)}~{formatDate(period.to)} 계약, 직전 {BASE_WEEKS}주 대비 · <span className="nowrap">단지·면적 {total.pairs.toLocaleString("ko-KR")}곳 비교</span>
@@ -93,7 +100,7 @@ export default async function TrendPage({ searchParams }: Props) {
 
       <section className="card">
         <h2>월별 거래량</h2>
-        <p className="muted">{regionName(region)} · 최근 12개월 계약</p>
+        <p className="muted">{regionName(region)} · {band?.label ?? "모든 면적"} · 최근 12개월 계약</p>
         <VolumeChart volumes={volumes} />
       </section>
 
@@ -106,7 +113,7 @@ export default async function TrendPage({ searchParams }: Props) {
               {rows.map((row) => (
                 <tr key={row.key}>
                   <td>
-                    <Link href={isDistrict ? findHref(`${region}:${row.key}`) : href({ region: row.key })}>
+                    <Link href={isDistrict ? findHref(`${region}:${row.key}`, band?.key) : href({ region: row.key })}>
                       {isDistrict ? row.key : districtName(row.key)}
                     </Link>
                   </td>

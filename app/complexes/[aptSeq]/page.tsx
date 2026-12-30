@@ -8,7 +8,7 @@ import { getPool } from "../../../src/db";
 import { AREA_BANDS } from "../../../src/find";
 import { formatAmount, formatDate, formatDong, formatElapsed, formatFloor, formatLatestDayPrice, formatMonth } from "../../../src/format";
 import { getComplex, getEventCursor, getLocations, getTrend, getYearlyMedians, hasLocations, listTrades, type YearlyMedian } from "../../../src/queries";
-import { findHref, placeName } from "../../../src/regions";
+import { districtName, findHref, placeName, trendHref } from "../../../src/regions";
 import { ComplexName } from "../../complex-name";
 import { AreaSelect } from "../../area-select";
 import { LinkPending } from "../../link-pending";
@@ -136,6 +136,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
             <WatchButton key={`${complex.aptSeq}:${area}`} aptSeq={complex.aptSeq} area={area} cursor={cursor} />
             <Link href={compareHref([{ aptSeq: complex.aptSeq, area }])}>다른 단지와 비교하기</Link>
             <Link href={findHref(`${complex.sggCd}:${complex.umdName}`, band?.key)}>{complex.umdName} 비슷한 면적 보기</Link>
+            <Link href={trendHref(complex.sggCd, band?.key)}>{districtName(complex.sggCd)} 시세 동향</Link>
           </p>
 
           {trend.missingMonths.length > 0 && (

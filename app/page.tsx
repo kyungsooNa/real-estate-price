@@ -4,7 +4,7 @@ import { parseFind } from "../src/find";
 import { formatMonth } from "../src/format";
 import { isValidSearchQuery } from "../src/http";
 import { findTrades, getCoverage, getLocations, hasLocations, listNeighborhoods, listRecentDeals, searchComplexes } from "../src/queries";
-import { findHref, matchRegions, regionsLabel } from "../src/regions";
+import { findHref, matchRegions, regionName, regionsLabel, trendHref } from "../src/regions";
 import { ComplexList } from "./complex-list";
 import { FindMap } from "./find/find-map";
 import { LinkPending } from "./link-pending";
@@ -46,6 +46,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
   ]);
 
   const regions = valid ? matchRegions(query, neighborhoods) : [];
+  // 같은 이름의 동이 여러 구에 있으면 어느 구를 찾는지 알 수 없으므로 동향은 권하지 않는다.
+  const districts = [...new Set(regions.map((r) => r.region.slice(0, 5)))];
+  const trendRegions = districts.length <= 3 ? districts : [];
   const samePeriod = coverage.every((c) => c.from === coverage[0]!.from && c.to === coverage[0]!.to);
   // 갱신이 늦은 지역이 가려지지 않게 가장 오래된 날짜를 쓴다.
   const oldestUpdate = coverage.map((c) => c.collectedAt).sort((a, b) => a.getTime() - b.getTime())[0];
@@ -79,6 +82,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
           <p className="muted">최근 12개월 동안 거래된 단지를 최근 거래순으로 봅니다.</p>
           <nav className="chips" aria-label="검색어와 같은 지역" style={{ marginTop: 8 }}>
             {regions.map((r) => <Link key={r.region} href={findHref(r.region)}>{r.label}<LinkPending /></Link>)}
+            {trendRegions.map((r) => <Link key={`trend-${r}`} href={trendHref(r)}>{regionName(r)} 시세 동향<LinkPending /></Link>)}
           </nav>
         </section>
       )}

@@ -130,6 +130,10 @@ export interface Neighborhood {
 /** 지역의 최근 12개월 거래를 보는 조건 검색 주소. region은 '41', '11680', '11680:신사동' */
 export const findHref = (region: string, area = "") => `/find?${new URLSearchParams({ region, area, months: "12" })}`;
 
+/** 시세 동향 주소. 동까지 있는 지역은 그 시군구로 보낸다. */
+export const trendHref = (region: string, area = "") =>
+  `/trend?${new URLSearchParams({ region: region.slice(0, 5), ...(area && { area }) })}`;
+
 /** 끝의 시·군·구·동·읍·면·리를 빼고 부르는 이름도 함께 준다. 한 글자가 되면(중구 → 중) 뺀다. */
 const spoken = (name: string) => [name, name.replace(/[시군구동읍면리]$/, "")].filter((n) => n.length > 1);
 

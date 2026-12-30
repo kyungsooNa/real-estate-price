@@ -101,7 +101,7 @@ p { margin: 0; }
 .events li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 8px 0; border-top: 1px solid var(--line); }
 select[aria-busy="true"] { opacity: 0.6; }
 .area-picker, .district-picker { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
-.area-picker select, .district-picker select {
+.area-picker select, .district-picker select, .band select {
   flex: 1; max-width: 260px; height: 44px; padding: 0 10px; font: inherit; color: inherit;
   background: var(--surface); border: 1px solid var(--text-2); border-radius: 8px;
 }
@@ -199,6 +199,7 @@ td { font-variant-numeric: tabular-nums; }
 .up { color: var(--up); }
 .down { color: var(--down); }
 .flat { color: var(--text-2); font-weight: 500; }
+.band { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .volume { margin-top: 20px; }
 .volume .plot { position: relative; height: 160px; }
 .volume .tick { position: absolute; left: 44px; right: 0; border-top: 1px solid var(--line); }

@@ -62,13 +62,20 @@ test("두 기간에 모두 거래된 같은 단지·면적만 비교하고 해�
 });
 
 test("월별 거래량은 해제를 빼고, 신고 기한이 남은 달과 수집하지 않은 달을 구분한다", async () => {
-  const volumes = await getMonthlyVolume(pool, "11", NOW);
+  const volumes = await getMonthlyVolume(pool, "11", undefined, NOW);
   expect(volumes).toHaveLength(12);
   expect(volumes.slice(-3)).toEqual([
     { month: "202404", tradeCount: 0, state: "missing" },
     { month: "202405", tradeCount: 4, state: "open" }, // 5월 31일 계약은 6월 30일까지 신고할 수 있다
     { month: "202406", tradeCount: 2, state: "open" },
   ]);
-  const nextDay = await getMonthlyVolume(pool, "11680", new Date("2024-06-30T15:00:00Z")); // 한국 시간 7월 1일
+  const nextDay = await getMonthlyVolume(pool, "11680", undefined, new Date("2024-06-30T15:00:00Z")); // 한국 시간 7월 1일
   expect(nextDay.at(-3)).toEqual({ month: "202405", tradeCount: 4, state: "complete" });
+});
+
+test("전용면적 구간으로 좁힌다", async () => {
+  const period = changePeriod(1, NOW);
+  expect(await getPairChanges(pool, "11", period, { min: 80, max: 90 })).toHaveLength(1);
+  expect(await getPairChanges(pool, "11", period, { min: 50, max: 70 })).toEqual([]);
+  expect((await getMonthlyVolume(pool, "11", { min: 50, max: 70 }, NOW)).at(-2)).toMatchObject({ month: "202405", tradeCount: 1 });
 });

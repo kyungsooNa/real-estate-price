@@ -4,6 +4,7 @@ import { getPool } from "../../src/db";
 import { AREA_BANDS, findLabel, parseFind, PERIODS, SORTS } from "../../src/find";
 import { formatMonth } from "../../src/format";
 import { findTrades, getLocations, hasLocations, listNeighborhoods } from "../../src/queries";
+import { regionName, trendHref } from "../../src/regions";
 import { LinkPending } from "../link-pending";
 import { FindMap } from "./find-map";
 import { FoundItem } from "./found-item";
@@ -100,6 +101,7 @@ export default async function FindPage({ searchParams }: Props) {
         <>
           <p className="muted" style={{ marginTop: 24 }}>
             조건에 맞는 거래가 있는 단지·면적 {found.totalCount.toLocaleString("ko-KR")}곳
+            {form.region && <> · <Link href={trendHref(form.region, form.area)}>{regionName(form.region.slice(0, 5))} 시세 동향</Link></>}
           </p>
           {mappable && (
             <nav className="chips" aria-label="보기 방식" style={{ marginTop: 8 }}>

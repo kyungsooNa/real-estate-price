@@ -1,4 +1,5 @@
 import type pg from "pg";
+import { ALL_AREAS, type AreaRange } from "./area";
 import { recentMonths } from "./collector/months";
 
 export interface MonthlyVolume {
@@ -17,7 +18,9 @@ function isOpen(month: string, now: Date): boolean {
 }
 
 /** 이번 달을 포함한 최근 12개월의 계약월별 거래량, 오래된 달부터. region은 시·도(11) 또는 시군구(11680) 코드. 해제 건은 제외한다. */
-export async function getMonthlyVolume(pool: pg.Pool, region: string, now = new Date()): Promise<MonthlyVolume[]> {
+export async function getMonthlyVolume(
+  pool: pg.Pool, region: string, area: AreaRange = ALL_AREAS, now = new Date(),
+): Promise<MonthlyVolume[]> {
   const { rows } = await pool.query<{ month: string; tradeCount: number; missing: boolean }>(
     `WITH districts AS (SELECT DISTINCT sgg_cd FROM collected_months WHERE starts_with(sgg_cd, $1))
      SELECT ym AS month, coalesce(t.count, 0)::int AS "tradeCount",
@@ -26,10 +29,12 @@ export async function getMonthlyVolume(pool: pg.Pool, region: string, now = new 
      FROM unnest($2::text[]) AS ym
      LEFT JOIN (
        SELECT deal_ym, count(*) AS count FROM active_trades
-       WHERE sgg_cd IN (SELECT sgg_cd FROM districts) AND deal_ym = ANY ($2::text[]) GROUP BY 1
+       WHERE sgg_cd IN (SELECT sgg_cd FROM districts) AND deal_ym = ANY ($2::text[])
+         AND ($3::numeric IS NULL OR area_m2 >= $3) AND ($4::numeric IS NULL OR area_m2 < $4)
+       GROUP BY 1
      ) t ON t.deal_ym = ym
      ORDER BY ym`,
-    [region, recentMonths(12, now)],
+    [region, recentMonths(12, now), area.min, area.max],
   );
   return rows.map(({ month, tradeCount, missing }) => ({
     month, tradeCount, state: missing ? "missing" : isOpen(month, now) ? "open" : "complete",
