@@ -7,12 +7,13 @@ import { compareHref, pickArea } from "../../../src/compare";
 import { getPool } from "../../../src/db";
 import { AREA_BANDS } from "../../../src/find";
 import { formatAmount, formatDate, formatElapsed, formatFloor, formatLatestDayPrice, formatMonth } from "../../../src/format";
-import { getComplex, getEventCursor, getTrend, getYearlyMedians, listTrades, type YearlyMedian } from "../../../src/queries";
+import { getComplex, getEventCursor, getLocations, getTrend, getYearlyMedians, hasLocations, listTrades, type YearlyMedian } from "../../../src/queries";
 import { findHref, placeName } from "../../../src/regions";
 import { ComplexName } from "../../complex-name";
 import { AreaSelect } from "../../area-select";
 import { LinkPending } from "../../link-pending";
 import { WatchButton } from "../../watch/watch-button";
+import { LocationMap } from "./location-map";
 import { TradeChart } from "./trade-chart";
 
 const PAGE_SIZE = 20;
@@ -54,10 +55,11 @@ export default async function ComplexPage({ params, searchParams }: Props) {
   const mixed = selected.exactAreas.length > 1;
   // 거래보다 먼저 읽어야 그 사이의 변경을 이미 본 것으로 치지 않는다.
   const cursor = await getEventCursor(getPool());
-  const [trend, yearly, history] = await Promise.all([
+  const [trend, yearly, history, [location]] = await Promise.all([
     getTrend(getPool(), complex.aptSeq, { area, months }),
     getYearlyMedians(getPool(), complex.aptSeq, { area }),
     listTrades(getPool(), complex.aptSeq, { area, page, limit: PAGE_SIZE }),
+    hasLocations(getPool()).then((any) => (any ? getLocations(getPool(), [complex.aptSeq]) : [])),
   ]);
   const { latestDeal } = selected;
   const isDirect = latestDeal?.dealingType === "직거래";
@@ -180,6 +182,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
             </p>
           </section>
 
+          {location && <LocationMap name={complex.name} lng={location.lng} lat={location.lat} />}
         </div>
 
         <section className="card" id="trades">
@@ -222,9 +225,6 @@ export default async function ComplexPage({ params, searchParams }: Props) {
           )}
         </section>
       </div>
-      <p className="muted" style={{ marginTop: 16 }}>
-        국토교통부 실거래가 공개 자료 기준입니다. 이후 정정이나 해제로 내용이 바뀔 수 있습니다.
-      </p>
     </main>
   );
 }

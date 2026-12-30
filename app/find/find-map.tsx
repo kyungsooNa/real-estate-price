@@ -1,14 +1,13 @@
 "use client";
 
-import "maplibre-gl/dist/maplibre-gl.css";
 import type { Map as MapLibre, Marker } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import { formatShortAmount } from "../../src/format";
 import { clusterByScreen } from "../../src/map-cluster";
 import type { FoundArea, Location } from "../../src/queries";
+import { LOCATION_SOURCE, openMap } from "../open-map";
 import { FoundItem, type Budget } from "./found-item";
 
-const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 /** 이보다 확대해도 겹치면 더 확대하지 않고 목록으로 보여준다. */
 const MAX_ZOOM = 17;
 
@@ -51,37 +50,15 @@ export function FindMap({ results, locations, budget }: { results: FoundArea[]; 
     let map: MapLibre | undefined;
     let closed = false;
     (async () => {
-      const { LngLatBounds, Map: MapView, Marker, NavigationControl, getVersion, setWorkerUrl } = await import("maplibre-gl");
+      const { LngLatBounds, Marker } = await import("maplibre-gl");
       if (closed) return;
-      // scripts/copy-map-worker.mjs가 복사해 둔 파일. 버전을 붙여 이전 캐시와 섞이지 않게 한다.
-      setWorkerUrl(new URL(`/maplibre/maplibre-gl-worker.mjs?v=${getVersion()}`, location.href).href);
       const all = placesRef.current;
       const boundsOf = (list: Place[]) =>
         list.reduce((bounds, { location: l }) => bounds.extend([l.lng, l.lat]), new LngLatBounds());
-      map = new MapView({
-        container: box.current!, style: STYLE_URL, bounds: boundsOf(all), fitBoundsOptions: { padding: 48, maxZoom: 15 },
-        maxZoom: MAX_ZOOM + 1, dragRotate: false, pitchWithRotate: false, cooperativeGestures: true,
-        locale: {
-          "NavigationControl.ZoomIn": "확대", "NavigationControl.ZoomOut": "축소", "Map.Title": "지도",
-          "AttributionControl.ToggleAttribution": "지도 출처",
-          "CooperativeGesturesHandler.WindowsHelpText": "Ctrl을 누른 채 스크롤하면 확대됩니다",
-          "CooperativeGesturesHandler.MacHelpText": "⌘를 누른 채 스크롤하면 확대됩니다",
-          "CooperativeGesturesHandler.MobileHelpText": "두 손가락으로 지도를 움직이세요",
-        },
-      });
+      map = await openMap(box.current!, { bounds: boundsOf(all), fitBoundsOptions: { padding: 48, maxZoom: 15 }, maxZoom: MAX_ZOOM + 1 },
+        (failed) => setProblem(failed ? "배경" : null));
+      if (closed) return map.remove();
       const current = map;
-      current.touchZoomRotate.disableRotation();
-      current.addControl(new NavigationControl({ showCompass: false }));
-      current.on("error", () => !current.isStyleLoaded() && setProblem("배경"));
-      current.on("style.load", () => {
-        setProblem(null);
-        // 배경 글자는 한글 이름을 먼저 쓴다.
-        for (const layer of current.getStyle().layers) {
-          if (layer.type === "symbol" && JSON.stringify(layer.layout?.["text-field"] ?? "").includes("name")) {
-            current.setLayoutProperty(layer.id, "text-field", ["coalesce", ["get", "name:ko"], ["get", "name"]]);
-          }
-        }
-      });
 
       let markers: Marker[] = [];
       const draw = () => {
@@ -134,7 +111,7 @@ export function FindMap({ results, locations, budget }: { results: FoundArea[]; 
             <p className="muted" aria-live="polite">
               {chosen.length > 0
                 ? `고른 단지 ${selected.length}곳`
-                : "금액을 누르면 단지 정보가 나옵니다. 표시 위치는 단지 입구와 다를 수 있습니다. 위치 자료: 연속지적도, 서울시 공동주택 아파트 정보"}
+                : `금액을 누르면 단지 정보가 나옵니다. ${LOCATION_SOURCE}`}
             </p>
             {chosen.length > 0 && <button type="button" className="button wide-only" onClick={() => setSelected([])}>전체 보기</button>}
           </div>

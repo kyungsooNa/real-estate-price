@@ -182,6 +182,8 @@ td { font-variant-numeric: tabular-nums; }
 }
 .pin.many { color: #1b64be; background: #ffffff; border-color: #1b64be; }
 .pin:hover, .pin:focus-visible { z-index: 1; }
+.pin.place { max-width: 200px; white-space: normal; text-align: center; cursor: default; }
+.pin.place::after { content: ""; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-top-color: #1b64be; border-bottom: 0; }
 .pin.on { z-index: 2; color: #ffffff; background: #191919; border-color: #ffffff; }
 .map-list { margin-top: 8px; }
 .map-list .results { margin-top: 8px; }
