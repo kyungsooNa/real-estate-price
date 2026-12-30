@@ -7,6 +7,7 @@ import { findHref, matchRegions, regionsLabel } from "../src/regions";
 import { ComplexList } from "./complex-list";
 import { LinkPending } from "./link-pending";
 import { NeighborhoodPicker } from "./neighborhood-picker";
+import { RecentComplexes } from "./recent-complexes";
 import { WatchNotice } from "./watch/watch-provider";
 
 const LIMIT = 50;
@@ -67,6 +68,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
       {results.length === LIMIT && <p className="muted">앞의 {LIMIT}개만 표시했습니다. 검색어를 더 자세히 입력해 보세요.</p>}
 
       {!query && <WatchNotice />}
+      {!query && <RecentComplexes />}
 
       {recent.length > 0 && (
         <section style={{ marginTop: 32 }}>

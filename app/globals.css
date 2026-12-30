@@ -124,6 +124,14 @@ select[aria-busy="true"] { opacity: 0.6; }
 .results strong, .results .muted { display: block; }
 .results .add { display: block; color: var(--accent); font-size: 0.875rem; }
 .results .price { text-align: right; flex-shrink: 0; }
+.recent { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; padding: 0; }
+.recent a {
+  position: relative; display: block; height: 100%; padding: 10px 12px; overflow: hidden; color: inherit; text-decoration: none;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+}
+.recent strong, .recent .muted { display: block; }
+.recent strong { font-size: 0.9375rem; overflow-wrap: anywhere; }
+.recent .muted { font-size: 0.8125rem; }
 .home-results li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .home-results .compare-start { color: var(--accent); font-size: 0.875rem; white-space: nowrap; }
 .nowrap { white-space: nowrap; }

@@ -12,6 +12,7 @@ import { findHref, placeName } from "../../../src/regions";
 import { ComplexName } from "../../complex-name";
 import { AreaSelect } from "../../area-select";
 import { LinkPending } from "../../link-pending";
+import { RecordRecent } from "../../recent-complexes";
 import { WatchButton } from "../../watch/watch-button";
 import { LocationMap } from "./location-map";
 import { TradeChart } from "./trade-chart";
@@ -75,6 +76,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
 
   return (
     <main className="wide">
+      <RecordRecent aptSeq={complex.aptSeq} area={area} name={complex.name} place={placeName(complex)} />
       <h1><ComplexName name={complex.name} /></h1>
       <p className="muted">
         {placeName(complex)} {complex.jibun}
