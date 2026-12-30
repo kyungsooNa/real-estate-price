@@ -27,6 +27,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               </nav>
             </header>
             {children}
+            <footer className="site-footer muted">
+              <p>
+                실거래가 자료:{" "}
+                <a href="https://www.data.go.kr/data/15126468/openapi.do" target="_blank" rel="noreferrer">국토교통부 아파트 매매 실거래가</a>
+              </p>
+              <p>신고된 거래는 나중에 정정되거나 해제될 수 있습니다. 참고용으로만 봐 주세요.</p>
+            </footer>
           </div>
         </WatchProvider>
       </body>
