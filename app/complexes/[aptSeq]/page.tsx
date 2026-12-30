@@ -6,7 +6,7 @@ import { formatAreaGroup, toAreaGroup } from "../../../src/area";
 import { compareHref, pickArea } from "../../../src/compare";
 import { getPool } from "../../../src/db";
 import { AREA_BANDS } from "../../../src/find";
-import { formatAmount, formatDate, formatElapsed, formatFloor, formatLatestDayPrice, formatMonth } from "../../../src/format";
+import { formatAmount, formatDate, formatDong, formatElapsed, formatFloor, formatLatestDayPrice, formatMonth } from "../../../src/format";
 import { getComplex, getEventCursor, getLocations, getTrend, getYearlyMedians, hasLocations, listTrades, type YearlyMedian } from "../../../src/queries";
 import { findHref, placeName } from "../../../src/regions";
 import { ComplexName } from "../../complex-name";
@@ -193,6 +193,9 @@ export default async function ComplexPage({ params, searchParams }: Props) {
             전용 {formatAreaGroup(area)} 전체 {history.totalCount}건 (해제 포함)
             {mixed && ` · ${selected.exactAreas.map((a) => `${a}㎡`).join(", ")}를 함께 봅니다.`}
           </p>
+          {history.trades.some((t) => t.registeredOn || t.aptDong) && (
+            <p className="muted">등기일과 동은 소유권 이전등기를 마친 거래에만 제공됩니다.</p>
+          )}
           <table className="trades">
             <thead>
               <tr><th>계약일</th><th>금액</th><th>층</th><th>거래 유형</th></tr>
@@ -200,7 +203,10 @@ export default async function ComplexPage({ params, searchParams }: Props) {
             <tbody>
               {history.trades.map((t, i) => (
                 <tr key={i} className={t.isCancelled ? "cancelled" : undefined}>
-                  <td>{formatDate(t.dealDate)}</td>
+                  <td>
+                    {formatDate(t.dealDate)}
+                    {t.registeredOn && <span className="muted sub">등기 {formatDate(t.registeredOn).slice(2)}</span>}
+                  </td>
                   <td>
                     {t.isCancelled ? (
                       <>
@@ -210,7 +216,9 @@ export default async function ComplexPage({ params, searchParams }: Props) {
                     ) : (
                       formatAmount(t.amountManwon)
                     )}
-                    {mixed && <span className="muted area">{t.areaM2}㎡</span>}
+                    {(mixed || t.aptDong) && (
+                      <span className="muted sub">{[mixed && `${t.areaM2}㎡`, t.aptDong && formatDong(t.aptDong)].filter(Boolean).join(" · ")}</span>
+                    )}
                   </td>
                   <td>{t.floor ?? "–"}</td>
                   <td>{t.dealingType ?? "–"}</td>

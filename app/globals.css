@@ -174,7 +174,7 @@ td { font-variant-numeric: tabular-nums; }
 .months tr > :nth-child(-n + 3) { white-space: nowrap; }
 .trades th, .trades td { white-space: nowrap; }
 .trades td:nth-child(2) { white-space: normal; }
-.trades .area { display: block; }
+.trades .sub { display: block; font-size: 0.8125rem; }
 .yearly .note { display: block; }
 .cancelled td { color: var(--text-2); }
 .cancelled s { margin-right: 6px; }

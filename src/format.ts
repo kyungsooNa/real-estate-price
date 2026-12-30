@@ -29,6 +29,9 @@ export const formatMonth = (ym: string) => `${ym.slice(0, 4)}.${ym.slice(4)}`;
 
 export const formatFloor = (floor: number | null) => (floor === null ? "층 정보 없음" : `${floor}층`);
 
+/** 자료의 동은 '101', 'A', '가동'처럼 섞여 있다. 숫자나 한 글자일 때만 '동'을 붙인다. */
+export const formatDong = (dong: string) => (/^(\d+|[A-Za-z가-힣])$/.test(dong) ? `${dong}동` : dong);
+
 /** 계약일이 한국 시간 오늘로부터 얼마나 지났는지: '오늘', '12일 전', '10개월 전', '1년 2개월 전' */
 export function formatElapsed(date: string, now = new Date()): string {
   const today = new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);

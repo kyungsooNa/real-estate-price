@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { monthTicks, niceTicks } from "../src/chart-scale";
-import { formatAmount, formatLatestDayPrice, formatShortAmount } from "../src/format";
+import { formatAmount, formatDong, formatLatestDayPrice, formatShortAmount } from "../src/format";
 import { groupDistricts, matchRegions, placeName, regionName, regionsLabel } from "../src/regions";
 
 test.each([
@@ -86,3 +86,7 @@ test.each([
     .map(([sggCd, umdName]) => ({ sggCd: sggCd!, umdName: umdName! }));
   expect(matchRegions(query, neighborhoods).map((r) => r.region)).toEqual(expected);
 });
+
+test.each([["101", "101동"], ["A", "A동"], ["가", "가동"], ["가동", "가동"], ["101동", "101동"], ["제상가동", "제상가동"]])(
+  "동 표기 %s", (value, expected) => expect(formatDong(value)).toBe(expected),
+);
