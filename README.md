@@ -18,6 +18,7 @@ npm run dev
 인증키는 [공공데이터포털](https://www.data.go.kr/data/15126468/openapi.do)에서 활용신청 후 발급받습니다.
 
 윈도우에서는 `.env`를 채운 뒤 `Run.bat`을 더블클릭하면 기본 브라우저에서 앱이 열립니다. 실데이터 검증이나 수집 메뉴는 `Run.bat menu`로 엽니다.
+로컬 포트 55487을 쓰는 경우 `Run.bat`은 `%LOCALAPPDATA%\real-estate-price\gangnam-pg16`에 설치된 PostgreSQL도 시작합니다. 같은 구조의 별도 설치를 쓰면 `ESTATE_LOCAL_DB_ROOT`에 기존 `data`와 `runtime\bin`이 들어 있는 폴더를 지정할 수 있습니다.
 
 `System.bat` 또는 앱의 **시스템 관리** 메뉴에서 로컬 관리 웹 화면(`http://127.0.0.1:3001/`)을 엽니다. **최신 코드 받아 재실행**은 원격 `main`의 변경을 받아 앱을 다시 켭니다. Git이 충돌 없이 갱신할 수 없으면 화면에 사유를 표시합니다. **앱 종료**를 눌러도 관리 화면에서 다시 실행할 수 있습니다.
 

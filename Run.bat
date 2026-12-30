@@ -42,6 +42,8 @@ if errorlevel 1 goto failed
 
 :launch
 if /i "%~1"=="menu" goto menu
+node --env-file=.env scripts/start-local-db.mjs
+if errorlevel 1 goto failed
 call npm run -s web
 if errorlevel 1 goto failed
 exit /b 0
