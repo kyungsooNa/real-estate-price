@@ -17,7 +17,9 @@ interface Place {
   results: FoundArea[];
 }
 
-export function FindMap({ results, locations, budget }: { results: FoundArea[]; locations: Location[]; budget: Budget }) {
+export function FindMap({ results, locations, budget, preview = false }: {
+  results: FoundArea[]; locations: Location[]; budget: Budget; preview?: boolean;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   /** 단지마다 지금 지도에 그려진 표지. 확대하면 다시 그려진다. */
@@ -30,6 +32,7 @@ export function FindMap({ results, locations, budget }: { results: FoundArea[]; 
   }));
   const placesRef = useRef(places);
   const chosen = places.filter((p) => selected.includes(p.location.aptSeq)).flatMap((p) => p.results);
+  const listed = chosen.length > 0 ? chosen : preview ? [] : results;
 
   /** 목록에서 가리킨 단지를, 없으면 고른 단지를 지도에서 강조한다. */
   function highlight(aptSeqs: string[]) {
@@ -101,10 +104,12 @@ export function FindMap({ results, locations, budget }: { results: FoundArea[]; 
     <>
       {problem && (
         <p className="notice" role="alert">
-          {problem === "배경" ? "지도 배경을 불러오지 못했습니다. 단지 위치와 금액은 볼 수 있습니다." : "이 브라우저에서 지도를 열지 못했습니다. 목록으로 봐 주세요."}
+          {problem === "배경"
+            ? "지도 배경을 불러오지 못했습니다. 단지 위치와 금액은 볼 수 있습니다."
+            : preview ? "이 브라우저에서 지도를 열지 못했습니다." : "이 브라우저에서 지도를 열지 못했습니다. 목록으로 봐 주세요."}
         </p>
       )}
-      <div className="map-split">
+      <div className={preview ? undefined : "map-split"}>
         <div ref={box} className="map" hidden={problem === "지도"} />
         <div ref={list} className="map-list">
           <div className="section-head">
@@ -113,14 +118,15 @@ export function FindMap({ results, locations, budget }: { results: FoundArea[]; 
                 ? `고른 단지 ${selected.length}곳`
                 : `금액을 누르면 단지 정보가 나옵니다. ${LOCATION_SOURCE}`}
             </p>
-            {chosen.length > 0 && <button type="button" className="button wide-only" onClick={() => setSelected([])}>전체 보기</button>}
+            {chosen.length > 0 && <button type="button" className={preview ? "button" : "button wide-only"} onClick={() => setSelected([])}>전체 보기</button>}
           </div>
           <ul
             className={chosen.length > 0 ? "results" : "results wide-only"} aria-label={chosen.length > 0 ? "고른 단지" : "지도에 표시한 검색 결과"}
+            hidden={listed.length === 0}
             onPointerOver={(e) => point(e.target)} onPointerLeave={() => point(null)}
             onFocus={(e) => point(e.target)} onBlur={() => point(null)}
           >
-            {(chosen.length > 0 ? chosen : results).map((r) => <FoundItem key={`${r.aptSeq}:${r.area}`} result={r} budget={budget} />)}
+            {listed.map((r) => <FoundItem key={`${r.aptSeq}:${r.area}`} result={r} budget={budget} />)}
           </ul>
         </div>
       </div>

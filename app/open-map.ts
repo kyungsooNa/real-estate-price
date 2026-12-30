@@ -15,7 +15,8 @@ export async function openMap(
   // scripts/copy-map-worker.mjs가 복사해 둔 파일. 버전을 붙여 이전 캐시와 섞이지 않게 한다.
   setWorkerUrl(new URL(`/maplibre/maplibre-gl-worker.mjs?v=${getVersion()}`, location.href).href);
   const map = new MapView({
-    ...options, container, style: STYLE_URL, dragRotate: false, pitchWithRotate: false, cooperativeGestures: true,
+    ...options, container, style: STYLE_URL, dragRotate: false, pitchWithRotate: false,
+    cooperativeGestures: matchMedia("(pointer: coarse)").matches,
     locale: {
       "NavigationControl.ZoomIn": "확대", "NavigationControl.ZoomOut": "축소", "Map.Title": "지도",
       "AttributionControl.ToggleAttribution": "지도 출처",

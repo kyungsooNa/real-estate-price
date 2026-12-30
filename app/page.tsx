@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { getPool } from "../src/db";
+import { parseFind } from "../src/find";
 import { formatMonth } from "../src/format";
 import { isValidSearchQuery } from "../src/http";
-import { getCoverage, listNeighborhoods, listRecentDeals, searchComplexes } from "../src/queries";
+import { findTrades, getCoverage, getLocations, listNeighborhoods, listRecentDeals, searchComplexes } from "../src/queries";
 import { findHref, matchRegions, regionsLabel } from "../src/regions";
 import { ComplexList } from "./complex-list";
+import { FindMap } from "./find/find-map";
 import { LinkPending } from "./link-pending";
 import { NeighborhoodPicker } from "./neighborhood-picker";
 import { RecentComplexes } from "./recent-complexes";
@@ -12,16 +14,35 @@ import { WatchNotice } from "./watch/watch-provider";
 
 const LIMIT = 50;
 const RECENT_LIMIT = 5;
+const HOME_MAP_LIMIT = 80;
+const HOME_MAP_PARAMS = { region: "11", months: "3", view: "map" };
+
+async function getHomeMap() {
+  const { filter } = parseFind(HOME_MAP_PARAMS);
+  if (!filter) return null;
+  const pool = getPool();
+  const { results } = await findTrades(pool, filter, { page: 1, limit: HOME_MAP_LIMIT });
+  if (!results.length) return null;
+  const locations = await getLocations(pool, [...new Set(results.map(({ aptSeq }) => aptSeq))]);
+  if (!locations.length) return null;
+  const mapped = new Set(locations.map(({ aptSeq }) => aptSeq));
+  return {
+    results: results.filter(({ aptSeq }) => mapped.has(aptSeq)),
+    locations,
+    budget: { minAmount: filter.minAmount, maxAmount: filter.maxAmount },
+  };
+}
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
   const { q } = await searchParams;
   const query = (Array.isArray(q) ? q[0] : q)?.trim() ?? "";
   const valid = isValidSearchQuery(query);
-  const [coverage, results, recent, neighborhoods] = await Promise.all([
+  const [coverage, results, recent, neighborhoods, homeMap] = await Promise.all([
     getCoverage(getPool()),
     valid ? searchComplexes(getPool(), query, LIMIT) : [],
     query ? [] : listRecentDeals(getPool(), RECENT_LIMIT),
     !query || valid ? listNeighborhoods(getPool()) : [],
+    query ? null : getHomeMap(),
   ]);
 
   const regions = valid ? matchRegions(query, neighborhoods) : [];
@@ -68,6 +89,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
       {results.length === LIMIT && <p className="muted">앞의 {LIMIT}개만 표시했습니다. 검색어를 더 자세히 입력해 보세요.</p>}
 
       {!query && <WatchNotice />}
+      {homeMap && (
+        <section className="home-map" aria-labelledby="home-map-title">
+          <div className="section-head">
+            <h2 id="home-map-title">서울 실거래 지도</h2>
+            <Link href={`/find?${new URLSearchParams(HOME_MAP_PARAMS)}`}>조건 검색 지도에서 더 보기<LinkPending /></Link>
+          </div>
+          <p className="muted">최근 3개월에 계약된 단지·면적 중 최신 {homeMap.results.length}건입니다.</p>
+          <FindMap {...homeMap} preview />
+        </section>
+      )}
       {!query && <RecentComplexes />}
 
       {recent.length > 0 && (
