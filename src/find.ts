@@ -74,3 +74,20 @@ function toManwon(value: string): number | null | undefined {
   if (value === "") return null;
   return /^\d{1,3}(\.\d{1,4})?$/.test(value) ? Math.round(Number(value) * 10_000) : undefined;
 }
+
+export interface LastFind {
+  query: string;
+  label: string;
+}
+
+/** 브라우저에 저장된 지난 조건. 지금도 올바른 조건일 때만 준다. */
+export function parseLastFind(json: string | null): LastFind | null {
+  try {
+    const value = JSON.parse(json ?? "null");
+    if (typeof value?.query !== "string" || typeof value.label !== "string") return null;
+    if (!parseFind(Object.fromEntries(new URLSearchParams(value.query))).filter) return null;
+    return { query: value.query, label: value.label };
+  } catch {
+    return null;
+  }
+}

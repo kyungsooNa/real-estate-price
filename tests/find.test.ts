@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { replaceMonth } from "../src/collector/store";
-import { AREA_BANDS, parseFind } from "../src/find";
+import { AREA_BANDS, parseFind, parseLastFind } from "../src/find";
 import { parseTrade, type RawItem } from "../src/molit/parse";
 import { clusterByScreen } from "../src/map-cluster";
 import { findTrades, getLocations, hasLocations, listNeighborhoods, type TradeFilter } from "../src/queries";
@@ -115,4 +115,12 @@ test("화면에서 겹치는 표지만 모은다", () => {
   const at = (x: number, y: number) => ({ x, y });
   const [a, b, c, d] = [at(0, 0), at(40, 10), at(40, 60), at(200, 0)];
   expect(clusterByScreen([a, b, c, d], (p) => p).map((g) => g.members)).toEqual([[a, b], [c], [d]]);
+});
+
+test("지난 조건은 지금도 올바를 때만 다시 쓴다", () => {
+  const last = { query: "region=11680&area=84&min=&max=15&months=12&sort=recent", label: "서울 강남구 · 84㎡" };
+  expect(parseLastFind(JSON.stringify(last))).toEqual(last);
+  for (const broken of [null, "{", "[]", JSON.stringify({ query: 1, label: "" }), JSON.stringify({ ...last, query: "area=999" }), JSON.stringify({ ...last, query: "" })]) {
+    expect(parseLastFind(broken)).toBeNull();
+  }
 });

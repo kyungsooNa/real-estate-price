@@ -8,6 +8,7 @@ import { regionName } from "../../src/regions";
 import { LinkPending } from "../link-pending";
 import { FindMap } from "./find-map";
 import { FoundItem } from "./found-item";
+import { LastFind, RememberFind } from "./last-find";
 import { DistrictJump, RegionFields } from "./region-fields";
 
 export const metadata: Metadata = { title: "조건 검색" };
@@ -46,6 +47,9 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
     <main className={showMap ? "wide" : undefined}>
       <h1>조건 검색</h1>
       <p className="muted">예산과 면적에 맞는 실제 거래가 어느 단지에서 있었는지 찾습니다.</p>
+
+      {!submitted && <LastFind />}
+      {hasResults && <RememberFind query={new URLSearchParams({ ...form }).toString()} label={conditions.join(" · ")} />}
 
       <details className="card find-form" key={JSON.stringify([form, page])} open={!hasResults}>
         <summary>
