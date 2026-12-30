@@ -106,11 +106,18 @@ export async function createSystemServer({
     task = result;
     const child = startWorker(action);
     const append = (text) => { result.output = (result.output + text).slice(-12000); };
-    for (const stream of [child.stdout, child.stderr]) {
+    const streams = [child.stdout, child.stderr];
+    for (const stream of streams) {
       stream.setEncoding("utf8").on("data", append);
     }
-    child.once("error", (error) => { append(error.message); });
-    child.once("close", async (code) => {
+    const closed = new Promise((resolve) => { child.once("close", resolve); });
+    let finishing = false;
+    async function finish(code) {
+      if (finishing) return;
+      finishing = true;
+      // 백그라운드 DB가 로그 파이프를 물려받으면 작업이 끝나도 close가 오지 않을 수 있다.
+      await Promise.race([closed, delay(500, undefined, { ref: false })]);
+      for (const stream of streams) stream.destroy();
       const ok = code === 0;
       if (action === "collect") {
         const record = { ok, finishedAt: new Date().toISOString() };
@@ -122,7 +129,9 @@ export async function createSystemServer({
         lastCollection = record;
       }
       result.ok = ok;
-    });
+    }
+    child.once("error", (error) => { append(error.message); void finish(null); });
+    child.once("exit", (code) => { void finish(code); });
   }
 
   const server = createServer(async (request, response) => {
