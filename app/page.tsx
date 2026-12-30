@@ -99,6 +99,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
           <FindMap {...homeMap} preview />
         </section>
       )}
+      {!query && coverage.length > 0 && (
+        <section style={{ marginTop: 32 }}>
+          <div className="section-head">
+            <h2>시세 동향</h2>
+            <Link href="/trend">지역별 변동률 보기<LinkPending /></Link>
+          </div>
+          <p className="muted">같은 단지·면적끼리 비교해 구와 동이 얼마나 오르내렸는지 봅니다.</p>
+        </section>
+      )}
       {!query && <RecentComplexes />}
 
       {recent.length > 0 && (

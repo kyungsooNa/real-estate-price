@@ -1,0 +1,124 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { getPool } from "../../src/db";
+import { formatDate, formatMonth } from "../../src/format";
+import {
+  BASE_WEEKS, CHANGE_WEEKS, changePeriod, DEFAULT_WEEKS, formatChange, getMissingMonths, getPairChanges, groupChanges, MIN_PAIRS,
+  summarizeChanges, type ChangeSummary,
+} from "../../src/price-change";
+import { getCoverage } from "../../src/queries";
+import { districtName, findHref, groupDistricts, regionName } from "../../src/regions";
+import { LinkPending } from "../link-pending";
+
+interface Props {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+/** 주소의 지역과 기간. 수집하지 않은 지역이면 첫 시·도로 둔다. */
+async function readParams(searchParams: Props["searchParams"]) {
+  const params = await searchParams;
+  const provinces = groupDistricts((await getCoverage(getPool())).map((c) => c.sggCd));
+  const region = [...provinces.map((p) => p.province), ...provinces.flatMap((p) => p.districts)]
+    .find((code) => code === params.region) ?? provinces[0]?.province;
+  return { provinces, region, weeks: CHANGE_WEEKS.find((w) => String(w) === params.weeks) ?? DEFAULT_WEEKS };
+}
+
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const { region } = await readParams(searchParams);
+  return { title: region ? `${regionName(region)} 시세 동향` : "시세 동향" };
+}
+
+function Change({ summary: { change, clear } }: { summary: ChangeSummary }) {
+  if (change === null) return <span className="muted">표본 부족</span>;
+  return (
+    <>
+      <strong className={!clear ? "flat" : change > 0 ? "up" : "down"}>{formatChange(change)}</strong>
+      {!clear && <span className="muted"> 오차 범위 안</span>}
+    </>
+  );
+}
+
+export default async function TrendPage({ searchParams }: Props) {
+  const { provinces, region, weeks } = await readParams(searchParams);
+  if (!region) {
+    return (
+      <main>
+        <h1>시세 동향</h1>
+        <p className="notice">아직 수집한 거래가 없습니다.</p>
+      </main>
+    );
+  }
+  const period = changePeriod(weeks);
+  const [pairs, missingMonths] = await Promise.all([
+    getPairChanges(getPool(), region, period), getMissingMonths(getPool(), region, period),
+  ]);
+  const isDistrict = region.length > 2;
+  const total = summarizeChanges(pairs);
+  const rows = groupChanges(pairs, isDistrict ? (p) => p.umdName : (p) => p.sggCd, isDistrict ? undefined : districtName);
+  const unit = isDistrict ? "동" : region === "11" ? "구" : "시·군·구";
+  const href = (next: { region?: string; weeks?: number }) =>
+    `/trend?${new URLSearchParams({ region: next.region ?? region, weeks: String(next.weeks ?? weeks) })}`;
+
+  return (
+    <main>
+      <h1>시세 동향</h1>
+      <p className="muted">같은 단지·같은 면적의 거래끼리 비교해 지역 가격이 얼마나 움직였는지 봅니다.</p>
+      {provinces.length > 1 && (
+        <nav className="chips" aria-label="시·도">
+          {provinces.map((p) => (
+            <Link key={p.province} href={href({ region: p.province })} aria-current={region.startsWith(p.province) || undefined}>{p.label}<LinkPending /></Link>
+          ))}
+        </nav>
+      )}
+      <nav className="chips" aria-label="기간">
+        {CHANGE_WEEKS.map((w) => (
+          <Link key={w} href={href({ weeks: w })} aria-current={w === weeks || undefined} scroll={false}>최근 {w}주<LinkPending /></Link>
+        ))}
+      </nav>
+      {missingMonths.length > 0 && (
+        <p className="notice">아직 수집하지 않은 달이 있어 수치가 불완전할 수 있습니다. ({missingMonths.map(formatMonth).join(", ")})</p>
+      )}
+
+      <section className="card" aria-label="지역 전체 변동률">
+        {isDistrict && <p><Link href={href({ region: region.slice(0, 2) })}>← {regionName(region.slice(0, 2))}</Link></p>}
+        <h2>{regionName(region)}</h2>
+        <p className="change-hero"><Change summary={total} /></p>
+        <p className="muted">
+          {formatDate(period.from)}~{formatDate(period.to)} 계약, 직전 {BASE_WEEKS}주 대비 · <span className="nowrap">단지·면적 {total.pairs.toLocaleString("ko-KR")}곳 비교</span>
+        </p>
+      </section>
+
+      <section className="card">
+        <h2>{unit}별 변동률</h2>
+        {rows.length === 0 ? <p className="muted">이 기간에 비교할 수 있는 거래가 없습니다.</p> : (
+          <table className="changes">
+            <thead><tr><th>{unit}</th><th>변동률</th><th>비교한 곳</th></tr></thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.key}>
+                  <td>
+                    <Link href={isDistrict ? findHref(`${region}:${row.key}`) : href({ region: row.key })}>
+                      {isDistrict ? row.key : districtName(row.key)}
+                    </Link>
+                  </td>
+                  <td><Change summary={row} /></td>
+                  <td>{row.pairs}곳</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>이렇게 계산합니다</h2>
+        <ul className="muted explain">
+          <li>최근 {weeks}주와 그 앞 {BASE_WEEKS}주에 모두 거래된 단지·면적만 골라 중위값의 차이를 구하고, 그 변동률들의 가운데 값을 보여줍니다.</li>
+          <li>비교한 곳이 {MIN_PAIRS}곳보다 적으면 <strong>표본 부족</strong>으로 둡니다.</li>
+          <li><strong>오차 범위 안</strong>은 층이나 동 차이만으로도 나올 수 있는 크기라 올랐다거나 내렸다고 보기 어렵다는 뜻입니다.</li>
+          <li>신고 기한이 계약 후 30일이라 최근 거래는 일부만 들어와 있습니다. 짧은 기간일수록 나중에 수치가 바뀔 수 있습니다.</li>
+        </ul>
+      </section>
+    </main>
+  );
+}

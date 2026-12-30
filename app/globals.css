@@ -9,6 +9,8 @@
   --accent: #1b64be;
   --accent-text: #ffffff;
   --missing: #efefef;
+  --up: #c62828;
+  --down: #1b64be;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -21,6 +23,8 @@
     --accent: #84b9f3;
     --accent-text: #101010;
     --missing: #262626;
+    --up: #ff8a80;
+    --down: #84b9f3;
   }
 }
 * { box-sizing: border-box; }
@@ -192,6 +196,13 @@ td { font-variant-numeric: tabular-nums; }
 }
 .map { height: min(60vh, 480px); min-height: 320px; margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--missing); color: #191919; }
 .map[hidden] { display: none; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+.flat { color: var(--text-2); font-weight: 500; }
+.change-hero strong { font-size: 1.75rem; font-weight: 700; line-height: 1.4; }
+.changes th:not(:first-child), .changes td:not(:first-child) { text-align: right; white-space: nowrap; }
+.changes th:last-child, .changes td:last-child { padding-right: 0; }
+.explain { margin: 8px 0 0; padding-left: 20px; }
 .home-map { margin-top: 24px; }
 .home-map .map { height: clamp(320px, 46vh, 480px); }
 .home-map .map-list { margin-top: 8px; }
