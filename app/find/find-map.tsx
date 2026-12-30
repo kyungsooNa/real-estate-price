@@ -134,7 +134,7 @@ export function FindMap({ results, locations, budget }: { results: FoundArea[]; 
             <p className="muted" aria-live="polite">
               {chosen.length > 0
                 ? `고른 단지 ${selected.length}곳`
-                : "금액을 누르면 단지 정보가 나옵니다. 위치는 지번 필지 안의 한 점이라 입구와 다를 수 있습니다."}
+                : "금액을 누르면 단지 정보가 나옵니다. 표시 위치는 단지 입구와 다를 수 있습니다."}
             </p>
             {chosen.length > 0 && <button type="button" className="button wide-only" onClick={() => setSelected([])}>전체 보기</button>}
           </div>

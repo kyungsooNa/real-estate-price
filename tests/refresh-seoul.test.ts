@@ -1,0 +1,42 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { refreshSeoul } from "../scripts/refresh-seoul";
+
+const migrate = "npm run -s db:migrate";
+const collect = "npm run -s collect -- --seoul --months 3";
+const parcels = "npm run -s parcels -- --incremental";
+
+beforeEach(() => {
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => vi.restoreAllMocks());
+
+test("최근 3개월 수집을 마친 뒤 지도 좌표를 갱신한다", () => {
+  const run = vi.fn(() => true);
+  expect(refreshSeoul(3, run)).toBe(true);
+  expect(run.mock.calls).toEqual([[migrate], [collect], [parcels]]);
+});
+
+test("일부 수집이 실패해도 저장된 거래로 좌표를 갱신하고 실패를 알린다", () => {
+  const run = vi.fn((command: string) => command !== collect);
+  expect(refreshSeoul(3, run)).toBe(false);
+  expect(run.mock.calls).toEqual([[migrate], [collect], [parcels]]);
+});
+
+test("DB 준비가 실패하면 수집을 시작하지 않는다", () => {
+  const run = vi.fn(() => false);
+  expect(refreshSeoul(3, run)).toBe(false);
+  expect(run.mock.calls).toEqual([[migrate]]);
+});
+
+test("수집이 성공해도 지도 좌표 갱신이 실패하면 작업 실패를 알린다", () => {
+  const run = vi.fn((command: string) => command !== parcels);
+  expect(refreshSeoul(3, run)).toBe(false);
+  expect(run.mock.calls).toEqual([[migrate], [collect], [parcels]]);
+});
+
+test("윈도우 메뉴에서는 연속지적도 파일이 없으면 좌표 갱신을 건너뛸 수 있다", () => {
+  const run = vi.fn(() => true);
+  expect(refreshSeoul(36, run, true)).toBe(true);
+  expect(run.mock.calls).toEqual([[migrate], ["npm run -s collect -- --seoul --months 36"], [parcels + " --if-present"]]);
+});

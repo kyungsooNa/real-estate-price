@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
     inputs:
       sgg:
-        description: 시군구 코드
-        default: "11680"
+        description: 서울 전체는 seoul, 단일 지역은 시군구 코드
+        default: "seoul"
       months:
         description: 이번 달 포함 최근 N개월 (최초 적재는 36)
         default: "3"
@@ -40,11 +40,16 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
       - name: 수집
-        run: npm run collect -- --sgg "$SGG" --months "$MONTHS"
+        run: |
+          if [ "$SGG" = "seoul" ]; then
+            npm run collect -- --seoul --months "$MONTHS"
+          else
+            npm run collect -- --sgg "$SGG" --months "$MONTHS"
+          fi
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
-          SGG: ${{ inputs.sgg || '11680' }}
+          SGG: ${{ inputs.sgg || 'seoul' }}
           MONTHS: ${{ inputs.months || (github.event.schedule == '37 20 1 * *' && '36' || '3') }}
       - name: 면적 분포 확인
         if: github.event_name == 'workflow_dispatch'

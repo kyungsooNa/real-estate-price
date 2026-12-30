@@ -47,15 +47,15 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Run.bat으로 설치하고 검증 메뉴 실행 (인증키 없음)
+      - name: Run.bat menu로 설치하고 검증 메뉴 실행 (인증키 없음)
         shell: cmd
         run: |
           copy .env.example .env
-          echo 1| call Run.bat
+          echo 1| call Run.bat menu
       - name: 두 번째 실행은 다시 설치하지 않고, 잠금 파일이 바뀌면 다시 설치
         shell: bash
         run: |
-          run() { cmd //c "echo 0| Run.bat" | tee run.log; }
+          run() { cmd //c "echo 0| Run.bat menu" | tee run.log; }
           run; if grep -q 'Installing packages' run.log; then exit 1; fi
           echo >> package-lock.json
           run; grep -q 'Installing packages' run.log

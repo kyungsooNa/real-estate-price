@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="system-token" content="SYSTEM_NONCE">
+  <title>시스템 관리 | 아파트 실거래가</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #172334; background: #f3f6f8; font: 16px/1.6 system-ui, sans-serif; }
+    main { width: min(100% - 32px, 660px); margin: clamp(32px, 10vh, 100px) auto; }
+    section { padding: clamp(20px, 5vw, 34px); border: 1px solid #dbe3e8; border-radius: 15px; background: white; }
+    h1 { margin: 0 0 6px; font-size: 27px; letter-spacing: -.04em; }
+    p { margin: 0 0 20px; color: #4b6070; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    button, a { padding: 9px 13px; border: 1px solid #c8d5df; border-radius: 7px; color: #173145; background: white; font: inherit; text-decoration: none; cursor: pointer; }
+    button:first-child { border-color: #11634f; color: white; background: #11634f; }
+    button:disabled { opacity: .5; cursor: default; }
+    button:focus-visible, a:focus-visible { outline: 3px solid #4179ac; outline-offset: 2px; }
+    pre { max-height: 260px; overflow: auto; margin: 20px 0 0; padding: 14px; border-radius: 8px; background: #eef3f6; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.55 ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <main>
+    <section aria-labelledby="title">
+      <h1 id="title">시스템 관리</h1>
+      <p id="status" role="status">앱 상태 확인 중</p>
+      <div class="actions">
+        <button type="button" id="update" disabled>최신 코드 받아 재실행</button>
+        <button type="button" id="collect" disabled>서울 25개 구 최근 3개월 수집</button>
+        <button type="button" id="stop" disabled>앱 종료</button>
+        <a id="open" href="http://127.0.0.1:3000/" target="_blank" rel="noreferrer" hidden>앱 열기</a>
+      </div>
+      <pre id="output" aria-label="작업 기록" hidden></pre>
+    </section>
+  </main>
+  <script nonce="SYSTEM_NONCE">
+    const headers = { "X-Estate-System-Token": document.querySelector('meta[name="system-token"]').content };
+    const status = document.querySelector("#status");
+    const output = document.querySelector("#output");
+    const actionLabels = {
+      update: "최신 코드 확인 및 재실행 중",
+      collect: "서울 25개 구 실거래 수집 및 지도 좌표 갱신 중",
+      stop: "앱 종료 중",
+    };
+    const buttons = Object.keys(actionLabels).map(action => document.getElementById(action));
+    const open = document.querySelector("#open");
+    let sending = false;
+    let refreshing = false;
+
+    function disableActions(disabled) {
+      for (const button of buttons) button.disabled = disabled;
+    }
+
+    async function refresh() {
+      if (sending || refreshing) return;
+      refreshing = true;
+      try {
+        const response = await fetch("/api/status", { headers });
+        if (!response.ok) throw new Error();
+        const { running, task } = await response.json();
+        if (sending) return;
+        const busy = task?.ok === null;
+        disableActions(busy);
+        open.hidden = !running || busy;
+        const appStatus = running ? "아파트 실거래가 앱 실행 중" : "아파트 실거래가 앱 중지됨";
+        status.textContent = busy ? actionLabels[task.action] : appStatus;
+        if (!busy && task?.action === "collect") {
+          status.textContent += task.ok ? " · 수집 작업 완료" : " · 수집 작업 실패";
+        }
+        output.hidden = !task?.output;
+        if (task?.output && output.textContent !== task.output) {
+          output.textContent = task.output;
+          output.scrollTop = output.scrollHeight;
+        }
+      } catch {
+        status.textContent = "시스템 관리 서버와 연결할 수 없습니다.";
+        disableActions(true);
+      } finally {
+        refreshing = false;
+      }
+    }
+
+    async function send(action) {
+      sending = true;
+      disableActions(true);
+      try {
+        const response = await fetch("/api/" + action, { method: "POST", headers });
+        if (!response.ok) throw new Error();
+      } catch {
+        output.textContent = "작업을 시작하지 못했습니다.";
+        output.hidden = false;
+      } finally {
+        sending = false;
+        await refresh();
+      }
+    }
+    for (const button of buttons) button.addEventListener("click", () => send(button.id));
+    refresh();
+    setInterval(refresh, 1500);
+  </script>
+</body>
+</html>

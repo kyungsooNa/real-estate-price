@@ -11,12 +11,15 @@
     "prebuild": "node scripts/copy-map-worker.mjs",
     "build": "next build",
     "start": "next start",
+    "web": "tsx scripts/web.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "collect": "tsx --env-file-if-exists=.env scripts/collect.ts",
+    "refresh:seoul": "tsx scripts/refresh-seoul.ts",
     "areas": "tsx --env-file-if-exists=.env scripts/areas.ts",
     "parcels": "tsx --env-file-if-exists=.env scripts/parcels.ts",
+    "openapt:locations": "tsx --env-file-if-exists=.env scripts/openapt-locations.ts",
     "menu": "tsx scripts/menu.ts"
   },
   "dependencies": {

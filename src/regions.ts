@@ -1,11 +1,8 @@
 /** 시·도. 시군구 코드의 앞 두 자리 */
 export const PROVINCES: Readonly<Record<string, string>> = { "11": "서울", "41": "경기" };
 
-/**
- * 실거래가 API가 받는 시군구 코드. 법정동코드(행정안전부)의 앞 다섯 자리이며, 구가 있는 시는 구 단위로만 있다.
- * 부천(2024.1)과 화성(2026.2)은 구가 새로 생겨 옛 시 코드(41190, 41590)를 넣지 않는다.
- */
-const DISTRICTS: Readonly<Record<string, string>> = {
+// 시군구 코드는 법정동코드(행정안전부)의 앞 다섯 자리이며, 실거래가 API가 받는 값이다. 구가 있는 시는 구 단위로만 있다.
+export const SEOUL_DISTRICTS: Readonly<Record<string, string>> = {
   "11110": "종로구",
   "11140": "중구",
   "11170": "용산구",
@@ -31,6 +28,10 @@ const DISTRICTS: Readonly<Record<string, string>> = {
   "11680": "강남구",
   "11710": "송파구",
   "11740": "강동구",
+};
+
+/** 부천(2024.1)과 화성(2026.2)은 구가 새로 생겨 옛 시 코드(41190, 41590)를 넣지 않는다. */
+export const GYEONGGI_DISTRICTS: Readonly<Record<string, string>> = {
   "41111": "수원시 장안구",
   "41113": "수원시 권선구",
   "41115": "수원시 팔달구",
@@ -79,6 +80,8 @@ const DISTRICTS: Readonly<Record<string, string>> = {
   "41820": "가평군",
   "41830": "양평군",
 };
+
+const DISTRICTS: Readonly<Record<string, string>> = { ...SEOUL_DISTRICTS, ...GYEONGGI_DISTRICTS };
 
 const provinceOf = (code: string) => PROVINCES[code.slice(0, 2)];
 
