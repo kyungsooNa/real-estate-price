@@ -7,7 +7,7 @@ import { replaceMonth } from "../src/collector/store";
 import { parseTrade } from "../src/molit/parse";
 import { listUnlocatedSeoulComplexes, matchOpenAptLocations, saveOpenAptLocations } from "../src/openapt-locations";
 import {
-  findRoadAddressPnus, findShapefiles, listComplexPnus, listPendingComplexPnus, locateParcels,
+  findRoadAddressPnus, findShapefiles, getMapCoverage, listComplexPnus, listPendingComplexPnus, locateParcels,
   projection, reportLocations, saveLocations,
 } from "../src/parcels";
 import { applyVerifiedLocations } from "../src/verified-locations";
@@ -97,7 +97,7 @@ test("단지의 PNU로 필지를 찾아 위경도를 저장한다", async () => 
   const located = complexes.map((c) => ({ ...c, point: (c.pnu && points.get(c.pnu)) || null }));
   const report = reportLocations(parcels, located);
   expect(report).toContain("위치를 찾은 단지 1/3곳 (33.3%)");
-  expect(report).toMatch(/지적도에 없는 단지 1곳\n {2}없는필지/);
+  expect(report).toMatch(/이번에 필지 좌표를 찾지 못한 단지 1곳\n {2}없는필지/);
   expect(report).toMatch(/만들 수 없는 단지 1곳\n {2}코드없음/);
 
   for (let i = 0; i < 2; i++) expect(await saveLocations(pool, located)).toBe(1); // 다시 실행해도 된다
@@ -226,6 +226,23 @@ test("개별 확인 좌표는 주소가 일치할 때만 저장하고 재실행�
   expect(rows).toEqual([{
     apt_seq: "11170-75", pnu: null, source: "verified_location", source_ref: "https://www.openstreetmap.org/way/822891090",
   }]);
+});
+
+test("지도 연결률은 대체 좌표가 있는 단지를 포함하고 해제 거래와 단지 중복을 제외한다", async () => {
+  const before = await getMapCoverage(pool);
+  const [parcel, alternative, missing, cancelled] = ["COVER-PARCEL", "COVER-ALT", "COVER-MISSING", "COVER-CANCELLED"];
+  await replaceMonth(pool, "11680", "202411", [
+    item({ aptSeq: parcel, dealMonth: "11", floor: "5" }),
+    item({ aptSeq: parcel, dealMonth: "11", floor: "6" }),
+    item({ aptSeq: alternative, dealMonth: "11" }),
+    item({ aptSeq: missing, dealMonth: "11" }),
+    item({ aptSeq: cancelled, dealMonth: "11", cdealType: "O" }),
+  ].map((trade) => parseTrade(trade, "11680", "202411")));
+  await saveLocations(pool, [parcel, cancelled].map((aptSeq) => ({
+    aptSeq, name: "샘플아파트", umdName: "가상동", jibun: "12-3", pnu: PNU.a, point: { lng: 127.1, lat: 37.5 },
+  })));
+  await saveOpenAptLocations(pool, [{ aptSeq: alternative, openAptCode: "A2001", lng: 127.05, lat: 37.51 }]);
+  expect(await getMapCoverage(pool)).toEqual({ total: before.total + 3, mapped: before.mapped + 2 });
 });
 
 test("필요한 파일이나 항목이 없거나 좌표계가 불확실하면 추측하지 않는다", async () => {

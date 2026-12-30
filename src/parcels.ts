@@ -162,6 +162,15 @@ export async function saveLocations(pool: pg.Pool, located: Located[]): Promise<
   return rows.length;
 }
 
+export async function getMapCoverage(pool: pg.Pool) {
+  const { rows: [coverage] } = await pool.query<{ total: number; mapped: number }>(
+    `SELECT count(*)::int AS total, count(l.apt_seq)::int AS mapped
+     FROM (SELECT DISTINCT apt_seq FROM active_trades) a
+     LEFT JOIN complex_locations l USING (apt_seq)`,
+  );
+  return coverage!;
+}
+
 export function reportLocations(parcels: number, located: Located[]): string {
   const missing = located.filter((l) => l.pnu && !l.point);
   const noPnu = located.filter((l) => !l.pnu);
@@ -172,7 +181,7 @@ export function reportLocations(parcels: number, located: Located[]): string {
     `지적도 필지 ${parcels.toLocaleString("ko-KR")}개`,
     `위치를 찾은 단지 ${found.length}/${located.length}곳${percent}`,
     ...found.slice(0, 3).map((l) => `${describe(l)} → ${l.point!.lat.toFixed(5)}, ${l.point!.lng.toFixed(5)}`),
-    `지적도에 없는 단지 ${missing.length}곳`,
+    `이번에 필지 좌표를 찾지 못한 단지 ${missing.length}곳`,
     ...missing.slice(0, 10).map(describe),
     `PNU를 만들 수 없는 단지 ${noPnu.length}곳`,
     ...noPnu.slice(0, 5).map(describe),

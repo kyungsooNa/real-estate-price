@@ -1,10 +1,22 @@
 import { parseArgs } from "node:util";
+import type pg from "pg";
 import { createPool } from "../src/db";
 import {
-  findRoadAddressPnus, findShapefiles, listComplexPnus, listPendingComplexPnus,
+  findRoadAddressPnus, findShapefiles, getMapCoverage, listComplexPnus, listPendingComplexPnus,
   locateParcels, reportLocations, saveLocations,
 } from "../src/parcels";
 import { applyVerifiedLocations } from "../src/verified-locations";
+
+async function reportMapCoverage(pool: pg.Pool) {
+  const { total, mapped } = await getMapCoverage(pool);
+  if (total === 0) {
+    console.log("지도 연결 현황을 집계할 유효 거래가 없습니다.");
+    return;
+  }
+  const percent = ((mapped / total) * 100).toFixed(1);
+  const missing = total - mapped;
+  console.log(`지도 좌표 연결(유효 거래가 있는 단지) ${mapped.toLocaleString("ko-KR")}/${total.toLocaleString("ko-KR")}곳 (${percent}%), 좌표 미연결 ${missing.toLocaleString("ko-KR")}곳`);
+}
 
 async function main() {
   const { values } = parseArgs({
@@ -41,7 +53,10 @@ async function main() {
     const complexes = values.incremental ? await listPendingComplexPnus(pool) : await listComplexPnus(pool);
     if (values.incremental) {
       console.log(`지도 좌표 갱신 대상 ${complexes.length}곳`);
-      if (complexes.length === 0) return;
+      if (complexes.length === 0) {
+        if (!values["dry-run"]) await reportMapCoverage(pool);
+        return;
+      }
     } else if (complexes.length === 0) {
       throw new Error("저장된 단지가 없습니다. 실거래가를 먼저 수집해 주세요.");
     }
@@ -70,7 +85,10 @@ async function main() {
     console.log(reportLocations(parcels, located));
     if (values["address-db"]) console.log(`도로명주소로 위치를 추가 확인한 단지 ${recovered}곳`);
     if (values["dry-run"]) console.log("점검만 했으며 저장하지 않았습니다.");
-    else console.log(`${await saveLocations(pool, located)}곳의 위치를 저장했습니다.`);
+    else {
+      console.log(`${await saveLocations(pool, located)}곳의 위치를 저장했습니다.`);
+      if (values.incremental) await reportMapCoverage(pool);
+    }
   } finally {
     await pool.end();
   }

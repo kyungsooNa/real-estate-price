@@ -1,7 +1,9 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -12,6 +14,8 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const worker = fileURLToPath(new URL("./system.ps1", import.meta.url));
 const healthLabel = "estate-local-system";
 const runtimeUrl = new URL("estate-runtime.txt", APP_URL);
+const localAppData = process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
+const collectionHistoryFile = join(localAppData, "ApartmentPrice", "last-collection.json");
 
 export async function appReady() {
   try {
@@ -57,32 +61,77 @@ function openSystemPage() {
   if (opened.status !== 0) console.log(`브라우저에서 ${SYSTEM_URL}을 열어 주세요.`);
 }
 
-async function serve() {
+async function readLastCollection(file) {
+  try {
+    const record = JSON.parse(await readFile(file, "utf8"));
+    if (typeof record?.ok === "boolean" && typeof record.finishedAt === "string" &&
+        Number.isFinite(Date.parse(record.finishedAt))) {
+      return { ok: record.ok, finishedAt: record.finishedAt };
+    }
+  } catch {
+    // 기록이 없거나 읽을 수 없어도 작업을 시작할 수 있다.
+  }
+  return null;
+}
+
+async function saveLastCollection(file, record) {
+  await mkdir(dirname(file), { recursive: true });
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, JSON.stringify(record));
+    await rename(temporary, file);
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+function spawnWorker(action) {
+  return spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", worker, "-Action", action], {
+    cwd: root, windowsHide: true,
+  });
+}
+
+export async function createSystemServer({
+  historyFile = collectionHistoryFile, startWorker = spawnWorker, checkApp = appReady,
+} = {}) {
   const token = randomUUID();
   const page = (await readFile(new URL("./system.html", import.meta.url), "utf8")).replaceAll("SYSTEM_NONCE", token);
   let task = null;
+  let lastCollection = await readLastCollection(historyFile);
   const actions = new Map([["/api/update", "update"], ["/api/stop", "stop"], ["/api/collect", "collect"]]);
 
   function run(action) {
     const result = { action, ok: null, output: "" };
     task = result;
-    const child = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-File", worker, "-Action", action], {
-      cwd: root, windowsHide: true,
-    });
+    const child = startWorker(action);
     const append = (text) => { result.output = (result.output + text).slice(-12000); };
     for (const stream of [child.stdout, child.stderr]) {
       stream.setEncoding("utf8").on("data", append);
     }
-    child.once("error", (error) => { append(error.message); result.ok = false; });
-    child.once("exit", (code) => { result.ok = code === 0; });
+    child.once("error", (error) => { append(error.message); });
+    child.once("close", async (code) => {
+      const ok = code === 0;
+      if (action === "collect") {
+        const record = { ok, finishedAt: new Date().toISOString() };
+        try {
+          await saveLastCollection(historyFile, record);
+        } catch {
+          append("\n마지막 수집 결과를 파일에 저장하지 못했습니다.\n");
+        }
+        lastCollection = record;
+      }
+      result.ok = ok;
+    });
   }
 
-  createServer(async (request, response) => {
+  const server = createServer(async (request, response) => {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("Referrer-Policy", "no-referrer");
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("X-Frame-Options", "DENY");
-    if (request.headers.host !== system.host) return response.writeHead(403).end();
+    const host = `${system.hostname}:${server.address().port}`;
+    if (request.headers.host !== host) return response.writeHead(403).end();
 
     if (request.method === "GET" && request.url === "/health") {
       return response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" }).end(healthLabel);
@@ -95,12 +144,12 @@ async function serve() {
     if (request.headers["x-estate-system-token"] !== token) return response.writeHead(403).end();
 
     if (request.method === "GET" && request.url === "/api/status") {
-      const running = task?.ok === null ? null : await appReady();
+      const running = task?.ok === null ? null : await checkApp();
       response.setHeader("Content-Type", "application/json; charset=utf-8");
-      return response.end(JSON.stringify({ running, task }));
+      return response.end(JSON.stringify({ running, task, lastCollection }));
     }
     if (request.method === "POST") {
-      if (request.headers.origin !== system.origin) return response.writeHead(403).end();
+      if (request.headers.origin !== `http://${host}`) return response.writeHead(403).end();
       const action = actions.get(request.url);
       if (!action) return response.writeHead(404).end();
       if (task?.ok === null) return response.writeHead(409).end();
@@ -108,7 +157,8 @@ async function serve() {
       return response.writeHead(202).end();
     }
     response.writeHead(404).end();
-  }).listen(Number(system.port), system.hostname);
+  });
+  return server;
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
@@ -119,6 +169,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       process.exitCode = 1;
     }
   } else if (process.platform === "win32") {
-    await serve();
+    const server = await createSystemServer();
+    server.listen(Number(system.port), system.hostname);
   }
 }

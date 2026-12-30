@@ -11,7 +11,8 @@
     main { width: min(100% - 32px, 660px); margin: clamp(32px, 10vh, 100px) auto; }
     section { padding: clamp(20px, 5vw, 34px); border: 1px solid #dbe3e8; border-radius: 15px; background: white; }
     h1 { margin: 0 0 6px; font-size: 27px; letter-spacing: -.04em; }
-    p { margin: 0 0 20px; color: #4b6070; }
+    p { margin: 0; color: #4b6070; }
+    .statuses { margin-bottom: 20px; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; }
     button, a { padding: 9px 13px; border: 1px solid #c8d5df; border-radius: 7px; color: #173145; background: white; font: inherit; text-decoration: none; cursor: pointer; }
     button:first-child { border-color: #11634f; color: white; background: #11634f; }
@@ -24,7 +25,10 @@
   <main>
     <section aria-labelledby="title">
       <h1 id="title">시스템 관리</h1>
-      <p id="status" role="status">앱 상태 확인 중</p>
+      <div class="statuses">
+        <p id="status" role="status">앱 상태 확인 중</p>
+        <p id="last-collection" role="status" hidden></p>
+      </div>
       <div class="actions">
         <button type="button" id="update" disabled>최신 코드 받아 재실행</button>
         <button type="button" id="collect" disabled>서울 25개 구 최근 3개월 수집</button>
@@ -37,6 +41,10 @@
   <script nonce="SYSTEM_NONCE">
     const headers = { "X-Estate-System-Token": document.querySelector('meta[name="system-token"]').content };
     const status = document.querySelector("#status");
+    const lastCollectionStatus = document.querySelector("#last-collection");
+    const collectionTime = new Intl.DateTimeFormat("ko-KR", {
+      dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul",
+    });
     const output = document.querySelector("#output");
     const actionLabels = {
       update: "최신 코드 확인 및 재실행 중",
@@ -58,15 +66,19 @@
       try {
         const response = await fetch("/api/status", { headers });
         if (!response.ok) throw new Error();
-        const { running, task } = await response.json();
+        const { running, task, lastCollection } = await response.json();
         if (sending) return;
         const busy = task?.ok === null;
         disableActions(busy);
         open.hidden = !running || busy;
         const appStatus = running ? "아파트 실거래가 앱 실행 중" : "아파트 실거래가 앱 중지됨";
         status.textContent = busy ? actionLabels[task.action] : appStatus;
-        if (!busy && task?.action === "collect") {
-          status.textContent += task.ok ? " · 수집 작업 완료" : " · 수집 작업 실패";
+        lastCollectionStatus.hidden = !lastCollection;
+        if (lastCollection) {
+          const result = lastCollection.ok ? "완료" : "실패";
+          const finishedAt = collectionTime.format(new Date(lastCollection.finishedAt));
+          const message = `마지막 수집 ${result} · ${finishedAt} (한국 시간)`;
+          if (lastCollectionStatus.textContent !== message) lastCollectionStatus.textContent = message;
         }
         output.hidden = !task?.output;
         if (task?.output && output.textContent !== task.output) {

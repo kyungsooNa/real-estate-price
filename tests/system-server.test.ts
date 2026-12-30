@@ -1,0 +1,97 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { createSystemServer } from "../scripts/system-server.mjs";
+
+type History = { ok: boolean; finishedAt: string };
+type Status = {
+  running: boolean | null;
+  task: { action: string; ok: boolean | null; output: string } | null;
+  lastCollection: History | null;
+};
+
+let directory: string;
+let historyFile: string;
+
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), "estate-system-"));
+  historyFile = join(directory, "ApartmentPrice", "last-collection.json");
+});
+afterEach(async () => {
+  await rm(directory, { recursive: true, force: true });
+});
+
+async function withSystem(exitCode: number, verify: (api: {
+  status: () => Promise<Status>;
+  run: (action: "collect" | "stop") => Promise<void>;
+}) => Promise<void>) {
+  const server = await createSystemServer({
+    historyFile,
+    startWorker: () => spawn(process.execPath, ["-e", `process.exitCode = ${exitCode}`]),
+    checkApp: async () => true,
+  });
+  try {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("관리 서버 주소를 확인할 수 없습니다.");
+    const origin = `http://127.0.0.1:${address.port}`;
+    const page = await (await fetch(origin)).text();
+    const token = page.match(/name="system-token" content="([^"]+)"/)?.[1];
+    if (!token) throw new Error("관리 화면의 인증 정보를 확인할 수 없습니다.");
+    const headers = { "x-estate-system-token": token };
+    const status = async (): Promise<Status> => {
+      const response = await fetch(origin + "/api/status", { headers });
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const run = async (action: "collect" | "stop") => {
+      const response = await fetch(`${origin}/api/${action}`, { method: "POST", headers: { ...headers, Origin: origin } });
+      expect(response.status).toBe(202);
+      await expect.poll(async () => (await status()).task, { timeout: 3000 }).toMatchObject({
+        action, ok: exitCode === 0,
+      });
+    };
+    await verify({ status, run });
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+}
+
+test("마지막 수집 성공과 실패, 종료 시각을 저장하고 관리 서버를 다시 시작해도 복원한다", async () => {
+  let success: History | null = null;
+  await withSystem(0, async ({ status, run }) => {
+    expect((await status()).lastCollection).toBeNull();
+    await run("collect");
+    success = (await status()).lastCollection;
+    expect(success).toEqual({ ok: true, finishedAt: expect.any(String) });
+    expect(JSON.parse(await readFile(historyFile, "utf8"))).toEqual(success);
+    await run("stop");
+    expect((await status()).lastCollection).toEqual(success);
+  });
+
+  let failure: History | null = null;
+  await withSystem(1, async ({ status, run }) => {
+    expect(await status()).toMatchObject({ task: null, lastCollection: success });
+    await run("collect");
+    failure = (await status()).lastCollection;
+    expect(failure).toEqual({ ok: false, finishedAt: expect.any(String) });
+  });
+
+  await withSystem(0, async ({ status }) => {
+    expect(await status()).toMatchObject({ task: null, lastCollection: failure });
+  });
+});
+
+test("저장할 수 없어도 현재 수집 결과와 저장 오류를 관리 화면에 제공한다", async () => {
+  await writeFile(join(directory, "ApartmentPrice"), "경로를 가로막는 파일");
+  await withSystem(0, async ({ status, run }) => {
+    await run("collect");
+    const result = await status();
+    expect(result.lastCollection).toMatchObject({ ok: true });
+    expect(result.task?.output).toContain("마지막 수집 결과를 파일에 저장하지 못했습니다.");
+  });
+});
