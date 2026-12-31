@@ -39,3 +39,6 @@ export async function forwardToHelper(request: Request, action: string, helper =
     return new Response(null, { status: 502 });
   }
 }
+
+/** 앱을 빌드하지 못했을 때 그 출력을 남기는 파일. 시스템 관리 화면이 이유를 보여준다. */
+export const BUILD_ERROR_FILE = ".next/estate-build-error.txt";

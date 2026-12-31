@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { isBuilt, saveStamp, sourceStamp } from "./build-stamp";
+import { isBuilt, saveBuildError, saveStamp, sourceStamp } from "./build-stamp";
 import { APP_URL, appReady, ensureSystemServer, replaceStaleSystemServer } from "./system-server.mjs";
 
 const { hostname, port } = new URL(APP_URL);
@@ -23,7 +23,11 @@ function prepareApp(env: NodeJS.ProcessEnv): "start" | "dev" {
   const stamp = `${sourceStamp()} ${env.ESTATE_LOCAL_SYSTEM}`;
   if (isBuilt(stamp)) return "start";
   console.log("바뀐 코드로 앱을 준비합니다. 1분 정도 걸릴 수 있습니다.");
-  if (!run("build")) {
+  const build = spawnSync("npm run -s build", { shell: true, encoding: "utf8", env: { ...env, ESTATE_LOCAL_BUILD: "1" } });
+  const output = `${build.stdout ?? ""}${build.stderr ?? ""}${build.error?.message ?? ""}`;
+  console.log(output);
+  if (build.status !== 0) {
+    saveBuildError(output);
     console.log("앱을 빌드하지 못해 개발 모드로 켭니다. 화면을 여는 속도가 느릴 수 있습니다.");
     return "dev";
   }

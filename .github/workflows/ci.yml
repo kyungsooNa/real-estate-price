@@ -73,6 +73,8 @@ jobs:
         shell: pwsh
         run: |
           $env:ESTATE_SKIP_BROWSER = '1'
+          # 작업 중인 다른 파일의 타입 오류가 앱을 막지 않아야 한다.
+          Set-Content scripts/wip.ts 'export const x: number = "a";'
           Start-Process cmd.exe -ArgumentList '/d /c npm run -s web > web.log 2>&1' -WindowStyle Hidden
           $ready = $false
           foreach ($i in 1..90) {
@@ -83,6 +85,7 @@ jobs:
           Get-Content web.log
           if (-not $ready) { throw '앱이 켜지지 않았습니다.' }
           if ((Invoke-WebRequest http://127.0.0.1:3000/system).Content -notmatch '시스템 관리') { throw '관리 화면이 없습니다.' }
+          Remove-Item scripts/wip.ts
           if (-not (Test-Path .next/estate-build.txt)) { throw '빌드한 앱으로 켜지지 않았습니다.' }
           powershell.exe -NoProfile -File scripts/system.ps1 -Action stop
           if ($LASTEXITCODE -ne 0) { throw '앱을 끄지 못했습니다.' }
