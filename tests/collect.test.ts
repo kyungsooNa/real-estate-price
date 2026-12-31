@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { collectDistricts, collectMonths } from "../src/collector/collect";
-import { getCollectionStatus, summarizeStatus, type MonthStatus } from "../src/collector/status";
+import { getCollectionStatus, listCollectedDistricts, summarizeStatus, type MonthStatus } from "../src/collector/status";
 import type { RawItem } from "../src/molit/parse";
 import { createTestDb } from "./db";
 import { fakeApi, gatewayErrorXml, item } from "./helpers";
@@ -166,7 +166,8 @@ test("여러 구 수집에서 일시적인 실패 뒤에도 다음 구를 수집
     ["11680", { succeeded: [], failed: ["202401"], skipped: [] }],
     ["11710", { succeeded: ["202401"], failed: [], skipped: [] }],
   ]);
-  expect((await pool.query("SELECT sgg_cd FROM collected_months")).rows).toEqual([{ sgg_cd: "11710" }]);
+  // 실패만 한 구는 수집한 지역이 아니다.
+  expect(await listCollectedDistricts(pool)).toEqual(["11710"]);
 });
 
 test("구의 마지막 달에서 한도를 초과해도 그 뒤 구들은 호출하지 않는다", async () => {

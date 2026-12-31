@@ -113,7 +113,8 @@ export async function createSystemServer({
   let lastCollection = await readLastCollection(historyFile);
   let dailyCollectionCheck;
   let dailyCollectionExpires = 0;
-  const actions = new Map([["/api/update", "update"], ["/api/stop", "stop"], ["/api/collect", "collect"]]);
+  const actions = new Map([["/api/update", "update"], ["/api/stop", "stop"], ["/api/collect", "collect"],
+    ["/api/collect-gyeonggi", "collect-gyeonggi"]]);
 
   function dailyCollectionStatus() {
     if (!dailyCollectionCheck || Date.now() >= dailyCollectionExpires) {
@@ -141,7 +142,7 @@ export async function createSystemServer({
       await Promise.race([closed, delay(500, undefined, { ref: false })]);
       for (const stream of streams) stream.destroy();
       const ok = code === 0;
-      if (action === "collect") {
+      if (action === "collect" || action === "collect-gyeonggi") {
         const record = { ok, finishedAt: new Date().toISOString() };
         try {
           await saveLastCollection(historyFile, record);

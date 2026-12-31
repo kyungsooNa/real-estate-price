@@ -33,7 +33,8 @@
       </div>
       <div class="actions">
         <button type="button" id="update" disabled>최신 코드 받아 재실행</button>
-        <button type="button" id="collect" disabled>서울 25개 구 최근 3개월 수집</button>
+        <button type="button" id="collect" disabled>최근 3개월 수집</button>
+        <button type="button" id="collect-gyeonggi" disabled>경기 36개월 수집 (처음 한 번)</button>
         <button type="button" id="stop" disabled>앱 종료</button>
         <a id="open" href="http://127.0.0.1:3000/" target="_blank" rel="noreferrer" hidden>앱 열기</a>
       </div>
@@ -57,7 +58,8 @@
     const output = document.querySelector("#output");
     const actionLabels = {
       update: "최신 코드 확인 및 재실행 중",
-      collect: "서울 25개 구 실거래 수집 및 지도 좌표 갱신 중",
+      collect: "서울과 이미 수집한 지역의 실거래 수집 및 지도 좌표 갱신 중",
+      "collect-gyeonggi": "경기 47개 시·군·구 실거래 수집 및 지도 좌표 갱신 중",
       stop: "앱 종료 중",
     };
     const buttons = Object.keys(actionLabels).map(action => document.getElementById(action));

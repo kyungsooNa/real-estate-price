@@ -16,7 +16,7 @@
     "test": "vitest run",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "collect": "tsx --env-file-if-exists=.env scripts/collect.ts",
-    "refresh:seoul": "tsx scripts/refresh-seoul.ts",
+    "refresh": "tsx scripts/refresh-trades.ts",
     "areas": "tsx --env-file-if-exists=.env scripts/areas.ts",
     "parcels": "tsx --env-file-if-exists=.env scripts/parcels.ts",
     "openapt:locations": "tsx --env-file-if-exists=.env scripts/openapt-locations.ts",

@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { recentMonths } from "../src/collector/months";
-import { refreshSeoul } from "./refresh-seoul";
+import { refreshTrades } from "./refresh-trades";
 
 const RESULT_FILE = "dry-run-result.txt";
 
@@ -29,11 +29,12 @@ console.log(`
 아파트 실거래가
 
   1. 실데이터 검증 (DB 없이 가능)
-  2. 서울 25개 구 최근 3개월 수집 및 지도 좌표 갱신 (DB 필요)
-  3. 서울 25개 구 최근 36개월 수집 및 지도 좌표 갱신 (DB 필요, 최초 1회)
+  2. 서울과 이미 수집한 지역의 최근 3개월 수집 및 지도 좌표 갱신 (DB 필요)
+  3. 서울과 이미 수집한 지역의 최근 36개월 수집 및 지도 좌표 갱신 (DB 필요, 최초 1회)
   4. 웹 실행 (브라우저에서 열기)
   5. 면적 분포 확인 (DB 필요, 읽기만 함)
   6. 지도 좌표 점검 (data 폴더의 연속지적도와 DB 필요, 저장하지 않음)
+  7. 경기 47개 시·군·구 최근 36개월 수집 (DB 필요, 최초 1회. 이후 2번이 함께 갱신)
   0. 종료
 `);
 const prompt = createInterface({ input: process.stdin, output: process.stdout });
@@ -41,9 +42,10 @@ const choice = (await prompt.question("번호를 입력하세요 [1]: ")).trim()
 prompt.close();
 
 if (choice === "1") validate();
-else if (choice === "2") refreshSeoul(3, run, true);
-else if (choice === "3") refreshSeoul(36, run, true);
+else if (choice === "2") refreshTrades(3, run, true);
+else if (choice === "3") refreshTrades(36, run, true);
 else if (choice === "4") run("npm run -s web");
 else if (choice === "5") run("npm run -s areas");
 else if (choice === "6") run("npm run -s parcels -- --dry-run");
-else if (choice !== "0") console.log("0~6 중에서 골라 주세요.");
+else if (choice === "7") refreshTrades(36, run, true, "gyeonggi");
+else if (choice !== "0") console.log("0~7 중에서 골라 주세요.");

@@ -29,7 +29,7 @@ afterEach(async () => {
 async function withSystem(exitCode: number, verify: (api: {
   status: () => Promise<Status>;
   dailyStatus: () => Promise<DailyStatus>;
-  run: (action: "collect" | "stop") => Promise<void>;
+  run: (action: "collect" | "collect-gyeonggi" | "stop") => Promise<void>;
 }) => Promise<void>, options: Parameters<typeof createSystemServer>[0] = {}) {
   const server = await createSystemServer({
     historyFile,
@@ -57,7 +57,7 @@ async function withSystem(exitCode: number, verify: (api: {
       expect(response.status).toBe(200);
       return response.json();
     };
-    const run = async (action: "collect" | "stop") => {
+    const run = async (action: "collect" | "collect-gyeonggi" | "stop") => {
       const response = await fetch(`${origin}/api/${action}`, { method: "POST", headers: { ...headers, Origin: origin } });
       expect(response.status).toBe(202);
       await expect.poll(async () => (await status()).task, { timeout: 3000 }).toMatchObject({
@@ -92,6 +92,13 @@ test("마지막 수집 성공과 실패, 종료 시각을 저장하고 관리 �
 
   await withSystem(0, async ({ status }) => {
     expect(await status()).toMatchObject({ task: null, lastCollection: failure });
+  });
+});
+
+test("경기 수집도 마지막 수집 결과로 남긴다", async () => {
+  await withSystem(0, async ({ status, run }) => {
+    await run("collect-gyeonggi");
+    expect((await status()).lastCollection).toMatchObject({ ok: true });
   });
 });
 

@@ -14,7 +14,7 @@ const record = (message) => { writeSync(log, `[${new Date().toISOString()}] ${me
 let exitCode = 1;
 
 try {
-  record("서울 25개 구 예약 수집을 시작합니다.");
+  record("서울과 이미 수집한 지역의 예약 수집을 시작합니다.");
   loadEnvFile(join(root, ".env"));
   const db = URL.parse(process.env.DATABASE_URL ?? "");
   if (!db || !["postgres:", "postgresql:"].includes(db.protocol) ||
@@ -23,7 +23,7 @@ try {
   }
 
   process.env.PATH = `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? ""}`;
-  const result = spawnSync(process.execPath, ["--import", "tsx", "scripts/refresh-seoul.ts", "3"], {
+  const result = spawnSync(process.execPath, ["--import", "tsx", "scripts/refresh-trades.ts", "3"], {
     cwd: root,
     windowsHide: true,
     stdio: ["ignore", log, log],

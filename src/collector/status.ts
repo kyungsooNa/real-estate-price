@@ -72,3 +72,9 @@ function monthsBetween(from: string, to: string): string[] {
     return `${Math.floor(n / 12)}${String((n % 12) + 1).padStart(2, "0")}`;
   });
 }
+
+/** 한 번이라도 수집에 성공한 시군구 */
+export async function listCollectedDistricts(pool: pg.Pool): Promise<string[]> {
+  const { rows } = await pool.query<{ code: string }>("SELECT DISTINCT sgg_cd AS code FROM collected_months ORDER BY sgg_cd");
+  return rows.map((r) => r.code);
+}
