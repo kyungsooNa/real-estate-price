@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getPool } from "../../src/db";
 import { AREA_BANDS } from "../../src/find";
-import { formatDate, formatMonth } from "../../src/format";
+import { formatAmount, formatDate, formatMonth } from "../../src/format";
 import {
   BASE_WEEKS, CHANGE_WEEKS, changePeriod, DEFAULT_WEEKS, getMissingMonths, getPairChanges, groupChanges, MIN_PAIRS,
   summarizeChanges,
 } from "../../src/price-change";
 import { getCoverage } from "../../src/queries";
+import { getRegionPrices, MIN_TRADES, type RegionPrice } from "../../src/region-price";
 import { districtName, findHref, groupDistricts, regionName } from "../../src/regions";
 import { getMonthlyVolume } from "../../src/volume";
 import { LinkPending } from "../link-pending";
@@ -44,9 +45,9 @@ export default async function TrendPage({ searchParams }: Props) {
     );
   }
   const period = changePeriod(weeks);
-  const [pairs, missingMonths, volumes] = await Promise.all([
+  const [pairs, missingMonths, volumes, prices] = await Promise.all([
     getPairChanges(getPool(), region, period, band), getMissingMonths(getPool(), region, period),
-    getMonthlyVolume(getPool(), region, band),
+    getMonthlyVolume(getPool(), region, band), band ? getRegionPrices(getPool(), region, band) : null,
   ]);
   const isDistrict = region.length > 2;
   const total = summarizeChanges(pairs);
@@ -55,6 +56,13 @@ export default async function TrendPage({ searchParams }: Props) {
   const href = (next: { region?: string; weeks?: number; area?: string }) => `/trend?${new URLSearchParams({
     region: next.region ?? region, weeks: String(next.weeks ?? weeks), area: next.area ?? band?.key ?? "",
   })}`;
+
+  const rowLink = (key: string) => (
+    <Link href={isDistrict ? findHref(`${region}:${key}`, band?.key) : href({ region: key })}>
+      {isDistrict ? key : districtName(key)}
+    </Link>
+  );
+  const notCollected = volumes.filter((v) => v.state === "missing").map((v) => formatMonth(v.month));
 
   return (
     <main>
@@ -76,6 +84,7 @@ export default async function TrendPage({ searchParams }: Props) {
         value={band?.key ?? ""}
         options={[{ key: "", label: "모든 면적" }, ...AREA_BANDS].map(({ key, label }) => ({ key, label, href: href({ area: key }) }))}
       />
+      {!band && <p className="muted">면적을 고르면 {unit}별 중위 거래가도 볼 수 있습니다.</p>}
       {missingMonths.length > 0 && (
         <p className="notice">아직 수집하지 않은 달이 있어 수치가 불완전할 수 있습니다. ({missingMonths.map(formatMonth).join(", ")})</p>
       )}
@@ -103,11 +112,7 @@ export default async function TrendPage({ searchParams }: Props) {
             <tbody>
               {rows.map((row) => (
                 <tr key={row.key}>
-                  <td>
-                    <Link href={isDistrict ? findHref(`${region}:${row.key}`, band?.key) : href({ region: row.key })}>
-                      {isDistrict ? row.key : districtName(row.key)}
-                    </Link>
-                  </td>
+                  <td>{rowLink(row.key)}</td>
                   <td><Change summary={row} /></td>
                   <td>{row.pairs}곳</td>
                 </tr>
@@ -117,15 +122,46 @@ export default async function TrendPage({ searchParams }: Props) {
         )}
       </section>
 
+      {band && prices && (
+        <section className="card">
+          <h2>{unit}별 중위 거래가</h2>
+          <p className="muted">
+            {band.label} · 최근 12개월 계약 · 비싼 순
+            {notCollected.length > 0 && ` · 수집하지 않은 달 ${notCollected.length}개월 제외`}
+          </p>
+          {prices.rows.length === 0 ? <p className="muted">이 기간에 거래가 없습니다.</p> : (
+            <table className="changes">
+              <thead><tr><th>{unit}</th><th>중위 거래가</th><th>거래</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><strong>{regionName(region)}</strong></td><Price price={prices.total} />
+                </tr>
+                {prices.rows.map((row) => <tr key={row.key}><td>{rowLink(row.key!)}</td><Price price={row} /></tr>)}
+              </tbody>
+            </table>
+          )}
+        </section>
+      )}
+
       <section className="card">
         <h2>이렇게 계산합니다</h2>
         <ul className="muted explain">
           <li>최근 {weeks}주와 그 앞 {BASE_WEEKS}주에 모두 거래된 단지·면적만 골라 중위값의 차이를 구하고, 그 변동률들의 가운데 값을 보여줍니다.</li>
           <li>비교한 곳이 {MIN_PAIRS}곳보다 적으면 <strong>표본 부족</strong>으로 둡니다.</li>
           <li><strong>오차 범위 안</strong>은 층이나 동 차이만으로도 나올 수 있는 크기라 올랐다거나 내렸다고 보기 어렵다는 뜻입니다.</li>
+          {band && <li>중위 거래가는 그 지역에서 실제로 팔린 금액들의 가운데 값입니다. 거래가 {MIN_TRADES}건보다 적으면 <strong>표본 부족</strong>으로 두고, 어느 단지가 팔렸는지에 따라 달라지므로 변동률 계산에는 쓰지 않습니다.</li>}
           <li>신고 기한이 계약 후 30일이라 최근 거래는 일부만 들어와 있습니다. 짧은 기간일수록 나중에 수치가 바뀔 수 있습니다.</li>
         </ul>
       </section>
     </main>
+  );
+}
+
+function Price({ price }: { price: RegionPrice }) {
+  return (
+    <>
+      <td>{price.medianManwon === null ? <span className="muted">표본 부족</span> : formatAmount(price.medianManwon)}</td>
+      <td>{price.tradeCount.toLocaleString("ko-KR")}건</td>
+    </>
   );
 }
