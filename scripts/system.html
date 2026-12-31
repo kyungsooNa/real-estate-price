@@ -175,6 +175,8 @@
       refreshing = true;
       try {
         const response = await fetch("/api/status", { headers });
+        // 최신 코드의 관리 서버로 바뀌면 이 화면의 인증 정보가 맞지 않으므로 새 화면을 받는다.
+        if (response.status === 403) return location.reload();
         if (!response.ok) throw new Error();
         const { running, task, lastCollection } = await response.json();
         if (sending) return;

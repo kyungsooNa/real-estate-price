@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { createSystemServer } from "../scripts/system-server.mjs";
+import { createSystemServer, systemServerState } from "../scripts/system-server.mjs";
 
 type History = { ok: boolean; finishedAt: string };
 type Status = {
@@ -27,6 +27,7 @@ afterEach(async () => {
 });
 
 async function withSystem(exitCode: number, verify: (api: {
+  origin: string;
   status: () => Promise<Status>;
   dailyStatus: () => Promise<DailyStatus>;
   run: (action: "collect" | "collect-gyeonggi" | "stop") => Promise<void>;
@@ -64,7 +65,7 @@ async function withSystem(exitCode: number, verify: (api: {
         action, ok: exitCode === 0,
       });
     };
-    await verify({ status, dailyStatus, run });
+    await verify({ origin, status, dailyStatus, run });
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
@@ -150,4 +151,15 @@ test("예약 조회에 실패해도 앱 상태는 정상으로 표시한다", as
     expect(await dailyStatus()).toEqual({ state: "unavailable" });
     expect((await status()).running).toBe(true);
   }, { checkDailyCollection: async () => { throw new Error("예약 정보 조회 실패"); } });
+});
+
+test("예전 코드로 켜진 관리 서버만 교체 대상으로 보고, 수집 중이면 건드리지 않는다", async () => {
+  await withSystem(0, async ({ origin }) => expect(await systemServerState(origin)).toBe("current"));
+  await withSystem(0, async ({ origin }) => expect(await systemServerState(origin)).toBe("stale"), { version: "old" });
+  await withSystem(0, async ({ origin }) => {
+    const token = (await (await fetch(origin)).text()).match(/name="system-token" content="([^"]+)"/)![1]!;
+    await fetch(`${origin}/api/collect`, { method: "POST", headers: { "x-estate-system-token": token, Origin: origin } });
+    expect(await systemServerState(origin)).toBe("busy");
+  }, { version: "old", startWorker: () => spawn(process.execPath, ["-e", "setTimeout(() => {}, 1500)"]) });
+  expect(await systemServerState("http://127.0.0.1:9/")).toBe("none");
 });

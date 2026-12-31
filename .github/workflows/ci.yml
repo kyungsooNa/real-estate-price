@@ -59,6 +59,16 @@ jobs:
           run; if grep -q 'Installing packages' run.log; then exit 1; fi
           echo >> package-lock.json
           run; grep -q 'Installing packages' run.log
+      - name: 예전 코드로 켜진 시스템 관리 서버를 새 코드로 교체
+        shell: bash
+        run: |
+          call() { node -e "import('./scripts/system-server.mjs').then(async (m) => { if (!(await m.$1())) process.exit(1); })"; }
+          call ensureSystemServer
+          if call replaceStaleSystemServer; then echo '같은 버전인데 교체했습니다.'; exit 1; fi
+          echo '<!-- 새 화면 -->' >> scripts/system.html
+          call replaceStaleSystemServer
+          curl -sf http://127.0.0.1:3001/ | grep -q '<!-- 새 화면 -->'
+          git checkout scripts/system.html
       - name: 결과 파일 확인
         shell: bash
         run: |

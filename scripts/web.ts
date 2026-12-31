@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { APP_URL, appReady, ensureSystemServer } from "./system-server.mjs";
+import { APP_URL, appReady, ensureSystemServer, replaceStaleSystemServer } from "./system-server.mjs";
 
 const { hostname, port } = new URL(APP_URL);
 
@@ -15,6 +15,7 @@ function openBrowser() {
 const showSystemLink = await ensureSystemServer();
 if (await appReady()) {
   openBrowser();
+  await replaceStaleSystemServer();
 } else {
   const server = spawn(`npm run -s dev -- --hostname ${hostname} --port ${port}`, {
     shell: true, stdio: "inherit",
@@ -39,7 +40,11 @@ if (await appReady()) {
     if (ready || ended) break;
     await delay(750);
   }
-  if (ready) openBrowser();
-  else if (!ended) console.log(`앱이 아직 준비되지 않았습니다. 서버 출력과 ${APP_URL}을 확인해 주세요.`);
+  if (ready) {
+    openBrowser();
+    // 관리 화면에서 누른 재실행이면 그 작업이 끝나기를 기다렸다가, 새 코드의 관리 화면으로 바꾼다.
+    void replaceStaleSystemServer(30_000);
+  }
+  if (!ready && !ended) console.log(`앱이 아직 준비되지 않았습니다. 서버 출력과 ${APP_URL}을 확인해 주세요.`);
   process.exitCode = await finished;
 }

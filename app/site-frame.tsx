@@ -80,7 +80,7 @@ export function SiteFrame({ localSystem, children }: { localSystem: boolean; chi
           <NavLink href="/trend">시세 동향</NavLink>
           <NavLink href="/compare">단지 비교</NavLink>
           <NavLink href="/watch" badge={<WatchBadge />}>관심 단지</NavLink>
-          {localSystem && <a href="http://127.0.0.1:3001/">시스템 관리</a>}
+          {localSystem && <NavLink href="/system">시스템 관리</NavLink>}
         </nav>
       </aside>
       <div className="content" inert={drawer}>

@@ -1,5 +1,5 @@
 import { execFile, spawn, spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
@@ -16,6 +16,15 @@ const worker = fileURLToPath(new URL("./system.ps1", import.meta.url));
 const dailyStatusWorker = fileURLToPath(new URL("./daily-collection-status.ps1", import.meta.url));
 const runFile = promisify(execFile);
 const healthLabel = "estate-local-system";
+const versionHeader = "x-estate-system-version";
+/** 관리 서버의 코드와 화면. 켜져 있는 서버가 지금 파일과 다르면 바꿔 켠다. */
+const versionFiles = [fileURLToPath(import.meta.url), fileURLToPath(new URL("./system.html", import.meta.url))];
+
+async function currentVersion() {
+  const hash = createHash("sha256");
+  for (const file of versionFiles) hash.update(await readFile(file));
+  return hash.digest("hex");
+}
 const runtimeUrl = new URL("estate-runtime.txt", APP_URL);
 const localAppData = process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
 const collectionHistoryFile = join(localAppData, "ApartmentPrice", "last-collection.json");
@@ -59,9 +68,54 @@ export async function ensureSystemServer() {
   return false;
 }
 
-function openSystemPage() {
-  const opened = spawnSync(`start "" "${SYSTEM_URL}"`, { shell: true, windowsHide: true });
-  if (opened.status !== 0) console.log(`브라우저에서 ${SYSTEM_URL}을 열어 주세요.`);
+/** 켜져 있는 관리 서버의 상태. stale은 예전 코드로 켜져 있고 하는 일이 없다는 뜻이다. */
+export async function systemServerState(url = SYSTEM_URL) {
+  try {
+    const signal = AbortSignal.timeout(12_000);
+    const health = await fetch(new URL("health", url), { redirect: "error", signal });
+    if (!health.ok || (await health.text()) !== healthLabel) return "none";
+    if (health.headers.get(versionHeader) === await currentVersion()) return "current";
+    const page = await (await fetch(url, { redirect: "error", signal })).text();
+    const token = page.match(/name="system-token" content="([^"]+)"/)?.[1] ?? "";
+    const status = await fetch(new URL("api/status", url), { headers: { "x-estate-system-token": token }, signal });
+    // 하는 일이 있는지 알 수 없으면 끄지 않는다.
+    if (!status.ok) return "busy";
+    return (await status.json()).task?.ok === null ? "busy" : "stale";
+  } catch {
+    return "none";
+  }
+}
+
+/** 예전 코드로 켜진 관리 서버를 새로 켠다. 수집처럼 하던 일이 있으면 waitMs까지만 기다리고 그대로 둔다. */
+export async function replaceStaleSystemServer(waitMs = 0) {
+  if (process.platform !== "win32") return false;
+  const deadline = Date.now() + waitMs;
+  let state = await systemServerState();
+  while (state === "busy" && Date.now() < deadline) {
+    await delay(1000);
+    state = await systemServerState();
+  }
+  if (state !== "stale") return false;
+  const stop = `$ErrorActionPreference = 'Stop'
+$listener = Get-NetTCPConnection -LocalPort ${system.port} -State Listen | Select-Object -First 1
+$server = Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)"
+if ($server.Name -ne 'node.exe' -or $server.CommandLine -notmatch 'system-server\.mjs') { exit 1 }
+Stop-Process -Id $server.ProcessId -Force`;
+  try {
+    await runFile("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", stop], { windowsHide: true, timeout: 20_000 });
+  } catch {
+    return false;
+  }
+  const stopped = Date.now() + 5000;
+  while (await systemReady() && Date.now() < stopped) await delay(200);
+  return ensureSystemServer();
+}
+
+/** 앱이 켜져 있으면 앱 안의 화면을, 꺼져 있으면 앱을 다시 켤 수 있는 이 서버의 화면을 연다. */
+async function openSystemPage() {
+  const url = await appReady() ? new URL("system", APP_URL).href : SYSTEM_URL;
+  const opened = spawnSync(`start "" "${url}"`, { shell: true, windowsHide: true });
+  if (opened.status !== 0) console.log(`브라우저에서 ${url}을 열어 주세요.`);
 }
 
 async function readLastCollection(file) {
@@ -105,9 +159,10 @@ async function checkWindowsDailyCollection() {
 
 export async function createSystemServer({
   historyFile = collectionHistoryFile, startWorker = spawnWorker, checkApp = appReady,
-  checkDailyCollection = checkWindowsDailyCollection,
+  checkDailyCollection = checkWindowsDailyCollection, version = "",
 } = {}) {
   const token = randomUUID();
+  version ||= await currentVersion();
   const page = (await readFile(new URL("./system.html", import.meta.url), "utf8")).replaceAll("SYSTEM_NONCE", token);
   let task = null;
   let lastCollection = await readLastCollection(historyFile);
@@ -166,7 +221,7 @@ export async function createSystemServer({
     if (request.headers.host !== host) return response.writeHead(403).end();
 
     if (request.method === "GET" && request.url === "/health") {
-      return response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" }).end(healthLabel);
+      return response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", [versionHeader]: version }).end(healthLabel);
     }
     if (request.method === "GET" && request.url === "/") {
       response.setHeader("Content-Security-Policy",
@@ -199,8 +254,10 @@ export async function createSystemServer({
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   if (process.argv.includes("--open")) {
-    if (await ensureSystemServer()) openSystemPage();
-    else {
+    if (await ensureSystemServer()) {
+      await replaceStaleSystemServer();
+      await openSystemPage();
+    } else {
       console.error(`시스템 관리 화면을 시작하지 못했습니다. ${SYSTEM_URL}`);
       process.exitCode = 1;
     }
