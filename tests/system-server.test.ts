@@ -13,6 +13,7 @@ type Status = {
   task: { action: string; ok: boolean | null; output: string } | null;
   lastCollection: History | null;
 };
+type DailyStatus = { state: string; nextRunAt?: string | null; lastRun?: { startedAt: string; exitCode: number } | null };
 
 let directory: string;
 let historyFile: string;
@@ -27,12 +28,14 @@ afterEach(async () => {
 
 async function withSystem(exitCode: number, verify: (api: {
   status: () => Promise<Status>;
+  dailyStatus: () => Promise<DailyStatus>;
   run: (action: "collect" | "stop") => Promise<void>;
-}) => Promise<void>, startWorker = () => spawn(process.execPath, ["-e", `process.exitCode = ${exitCode}`])) {
+}) => Promise<void>, options: Parameters<typeof createSystemServer>[0] = {}) {
   const server = await createSystemServer({
     historyFile,
-    startWorker,
+    startWorker: () => spawn(process.execPath, ["-e", `process.exitCode = ${exitCode}`]),
     checkApp: async () => true,
+    ...options,
   });
   try {
     server.listen(0, "127.0.0.1");
@@ -49,6 +52,11 @@ async function withSystem(exitCode: number, verify: (api: {
       expect(response.status).toBe(200);
       return response.json();
     };
+    const dailyStatus = async (): Promise<DailyStatus> => {
+      const response = await fetch(origin + "/api/daily-collection", { headers });
+      expect(response.status).toBe(200);
+      return response.json();
+    };
     const run = async (action: "collect" | "stop") => {
       const response = await fetch(`${origin}/api/${action}`, { method: "POST", headers: { ...headers, Origin: origin } });
       expect(response.status).toBe(202);
@@ -56,7 +64,7 @@ async function withSystem(exitCode: number, verify: (api: {
         action, ok: exitCode === 0,
       });
     };
-    await verify({ status, run });
+    await verify({ status, dailyStatus, run });
   } finally {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
@@ -115,5 +123,24 @@ test("백그라운드 DB가 출력 파이프를 열어 둬도 수집 종료와 �
     const result = await status();
     expect(result.task?.output).toContain("지도 좌표 갱신 완료");
     expect(result.lastCollection).toMatchObject({ ok: true });
-  }, startWorker);
+  }, { startWorker });
+});
+
+test.each([0, 7])("예약 작업의 다음 실행, 마지막 시각과 결과 코드 %i를 전달한다", async (exitCode) => {
+  const schedule = {
+    state: "ready",
+    nextRunAt: "2026-12-30T19:17:00.000Z",
+    lastRun: { startedAt: "2026-12-29T19:17:00.000Z", exitCode },
+  };
+  await withSystem(0, async ({ status, dailyStatus }) => {
+    expect(await dailyStatus()).toEqual(schedule);
+    expect((await status()).lastCollection).toBeNull();
+  }, { checkDailyCollection: async () => schedule });
+});
+
+test("예약 조회에 실패해도 앱 상태는 정상으로 표시한다", async () => {
+  await withSystem(0, async ({ status, dailyStatus }) => {
+    expect(await dailyStatus()).toEqual({ state: "unavailable" });
+    expect((await status()).running).toBe(true);
+  }, { checkDailyCollection: async () => { throw new Error("예약 정보 조회 실패"); } });
 });

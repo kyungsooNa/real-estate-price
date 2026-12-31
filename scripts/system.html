@@ -13,6 +13,8 @@
     h1 { margin: 0 0 6px; font-size: 27px; letter-spacing: -.04em; }
     p { margin: 0; color: #4b6070; }
     .statuses { margin-bottom: 20px; }
+    .daily-collection { margin-top: 20px; padding-top: 14px; border-top: 1px solid #dbe3e8; }
+    .daily-collection h2 { margin: 0 0 4px; font-size: 17px; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; }
     button, a { padding: 9px 13px; border: 1px solid #c8d5df; border-radius: 7px; color: #173145; background: white; font: inherit; text-decoration: none; cursor: pointer; }
     button:first-child { border-color: #11634f; color: white; background: #11634f; }
@@ -35,6 +37,11 @@
         <button type="button" id="stop" disabled>앱 종료</button>
         <a id="open" href="http://127.0.0.1:3000/" target="_blank" rel="noreferrer" hidden>앱 열기</a>
       </div>
+      <div class="daily-collection" aria-labelledby="daily-title">
+        <h2 id="daily-title">매일 자동 수집</h2>
+        <p id="next-daily-collection" role="status">예약 확인 중</p>
+        <p id="last-daily-collection" role="status" hidden></p>
+      </div>
       <pre id="output" aria-label="작업 기록" hidden></pre>
     </section>
   </main>
@@ -42,6 +49,8 @@
     const headers = { "X-Estate-System-Token": document.querySelector('meta[name="system-token"]').content };
     const status = document.querySelector("#status");
     const lastCollectionStatus = document.querySelector("#last-collection");
+    const nextDailyStatus = document.querySelector("#next-daily-collection");
+    const lastDailyStatus = document.querySelector("#last-daily-collection");
     const collectionTime = new Intl.DateTimeFormat("ko-KR", {
       dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul",
     });
@@ -77,7 +86,7 @@
         if (lastCollection) {
           const result = lastCollection.ok ? "완료" : "실패";
           const finishedAt = collectionTime.format(new Date(lastCollection.finishedAt));
-          const message = `마지막 수집 ${result} · ${finishedAt} (한국 시간)`;
+          const message = `마지막 수동 수집 ${result} · ${finishedAt} (한국 시간)`;
           if (lastCollectionStatus.textContent !== message) lastCollectionStatus.textContent = message;
         }
         output.hidden = !task?.output;
@@ -90,6 +99,41 @@
         disableActions(true);
       } finally {
         refreshing = false;
+      }
+    }
+
+    function showDailyStatus({ state, nextRunAt, lastRun }) {
+      let next;
+      let last = "";
+      if (state === "unregistered") {
+        next = "자동 수집이 등록되지 않았습니다.";
+      } else if (state === "unavailable") {
+        next = "윈도우 예약 정보를 불러오지 못했습니다.";
+      } else {
+        next = state === "disabled" ? "자동 수집이 꺼져 있습니다." :
+          nextRunAt ? `다음 실행 · ${collectionTime.format(new Date(nextRunAt))} (한국 시간)` : "다음 실행 시각 없음";
+        if (state === "running") {
+          last = "자동 수집 실행 중";
+        } else if (lastRun) {
+          const result = lastRun.exitCode === 0 ? "성공" : `실패 (종료 코드 ${lastRun.exitCode})`;
+          const startedAt = collectionTime.format(new Date(lastRun.startedAt));
+          last = `마지막 자동 수집 ${result} · ${startedAt} 시작 (한국 시간)`;
+        } else {
+          last = "자동 수집 실행 기록 없음";
+        }
+      }
+      if (nextDailyStatus.textContent !== next) nextDailyStatus.textContent = next;
+      if (lastDailyStatus.textContent !== last) lastDailyStatus.textContent = last;
+      lastDailyStatus.hidden = !last;
+    }
+
+    async function refreshDailyCollection() {
+      try {
+        const response = await fetch("/api/daily-collection", { headers });
+        if (!response.ok) throw new Error();
+        showDailyStatus(await response.json());
+      } catch {
+        showDailyStatus({ state: "unavailable" });
       }
     }
 
@@ -109,7 +153,9 @@
     }
     for (const button of buttons) button.addEventListener("click", () => send(button.id));
     refresh();
+    refreshDailyCollection();
     setInterval(refresh, 1500);
+    setInterval(refreshDailyCollection, 8000);
   </script>
 </body>
 </html>
