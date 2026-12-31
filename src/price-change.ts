@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { ALL_AREAS, AREA_GROUP_SQL, type AreaRange } from "./area";
+import { ALL_AREAS, AREA_GROUP_SQL, inRegionSql, type AreaRange } from "./area";
 
 /** 최근 몇 주를 볼지 */
 export const CHANGE_WEEKS = [1, 4, 12];
@@ -85,7 +85,7 @@ export async function getPairChanges(
               percentile_cont(0.5) WITHIN GROUP (ORDER BY t.amount_manwon) FILTER (WHERE t.deal_date < $2) AS base,
               (count(*) FILTER (WHERE t.deal_date >= $2))::int AS trades
        FROM active_trades t
-       WHERE t.deal_date BETWEEN $1 AND $3 AND starts_with(t.sgg_cd, $4)
+       WHERE t.deal_date BETWEEN $1 AND $3 AND ${inRegionSql("t.sgg_cd", "$4")}
          AND ($5::numeric IS NULL OR t.area_m2 >= $5) AND ($6::numeric IS NULL OR t.area_m2 < $6)
        GROUP BY t.apt_seq, ${AREA_GROUP_SQL}
      )
@@ -102,7 +102,7 @@ export async function getMissingMonths(pool: pg.Pool, region: string, { baseFrom
     `SELECT DISTINCT ym
      FROM (SELECT to_char(d, 'YYYYMM') AS ym
            FROM generate_series(date_trunc('month', $1::date), $2::date, interval '1 month') AS d) months
-     CROSS JOIN (SELECT DISTINCT sgg_cd FROM collected_months WHERE starts_with(sgg_cd, $3)) s
+     CROSS JOIN (SELECT DISTINCT sgg_cd FROM collected_months WHERE ${inRegionSql("sgg_cd", "$3")}) s
      WHERE NOT EXISTS (SELECT 1 FROM collected_months m WHERE m.sgg_cd = s.sgg_cd AND m.deal_ym = ym)
      ORDER BY ym`,
     [baseFrom, to, region],

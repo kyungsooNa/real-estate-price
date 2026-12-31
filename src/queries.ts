@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { AREA_GROUP_SQL } from "./area";
+import { AREA_GROUP_SQL, inRegionSql } from "./area";
 import { AREA_GAP_M2 } from "./compare";
 import { recentMonths } from "./collector/months";
 import { REGION_NAMES } from "./regions";
@@ -271,7 +271,7 @@ export async function findTrades(
          SELECT t.id, t.apt_seq, ${AREA_GROUP_SQL} AS area, t.area_m2, t.deal_date, t.amount_manwon, t.floor
          FROM active_trades t JOIN complexes c USING (apt_seq)
          WHERE t.deal_date BETWEEN $1 AND $2
-           AND ($3::text IS NULL OR starts_with(c.sgg_cd, $3)) AND ($4::text IS NULL OR c.umd_nm = $4)
+           AND ($3::text IS NULL OR ${inRegionSql("c.sgg_cd", "$3")}) AND ($4::text IS NULL OR c.umd_nm = $4)
            AND ($5::numeric IS NULL OR t.area_m2 >= $5) AND ($6::numeric IS NULL OR t.area_m2 < $6)
        ), latest AS (
          SELECT DISTINCT ON (apt_seq, area) *, count(*) OVER (PARTITION BY apt_seq, area) AS total
@@ -281,19 +281,23 @@ export async function findTrades(
          FROM period
          WHERE ($7::int IS NULL OR amount_manwon >= $7) AND ($8::int IS NULL OR amount_manwon <= $8)
          ORDER BY apt_seq, area, ${NEWEST_FIRST}
+       ), m AS (
+         -- 보여줄 만큼만 먼저 고르고, 화면에 쓸 값은 그만큼만 만든다.
+         SELECT m.*, row_number() OVER (ORDER BY ${order}, c.name, c.apt_seq, m.area) AS position, count(*) OVER () AS found
+         FROM matched m JOIN complexes c USING (apt_seq)
+         ORDER BY position LIMIT $9 OFFSET $10
        )
        SELECT ${COMPLEX_COLUMNS}, m.area::int, ${deal("m")} AS deal, m.total::int AS "matchedCount",
-              ${deal("l")} AS "latestDeal", l.total::int AS "tradeCount", (count(*) OVER ())::int AS "totalCount"
-       FROM matched m JOIN latest l USING (apt_seq, area) JOIN complexes c USING (apt_seq)
-       ORDER BY ${order}, c.name, c.apt_seq, m.area
-       LIMIT $9 OFFSET $10`,
+              ${deal("l")} AS "latestDeal", l.total::int AS "tradeCount", m.found::int AS "totalCount"
+       FROM m JOIN latest l USING (apt_seq, area) JOIN complexes c USING (apt_seq)
+       ORDER BY m.position`,
       [from, to, filter.sggCd, filter.umdName, filter.minArea, filter.maxArea, filter.minAmount, filter.maxAmount,
         limit, (page - 1) * limit],
     ),
     pool.query<{ ym: string }>(
       `SELECT DISTINCT ym
        FROM unnest($1::text[]) AS ym
-       CROSS JOIN (SELECT DISTINCT sgg_cd FROM collected_months WHERE $2::text IS NULL OR starts_with(sgg_cd, $2)) s
+       CROSS JOIN (SELECT DISTINCT sgg_cd FROM collected_months WHERE $2::text IS NULL OR ${inRegionSql("sgg_cd", "$2")}) s
        WHERE NOT EXISTS (SELECT 1 FROM collected_months m WHERE m.sgg_cd = s.sgg_cd AND m.deal_ym = ym)
        ORDER BY ym`,
       [recentMonths(filter.months, now), filter.sggCd],

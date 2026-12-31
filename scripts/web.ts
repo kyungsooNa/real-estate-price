@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
+import { isBuilt, saveStamp, sourceStamp } from "./build-stamp";
 import { APP_URL, appReady, ensureSystemServer, replaceStaleSystemServer } from "./system-server.mjs";
 
 const { hostname, port } = new URL(APP_URL);
@@ -12,14 +13,32 @@ function openBrowser() {
   }
 }
 
+/**
+ * 개발 서버는 화면을 처음 열 때마다 코드를 변환해 느리므로, 미리 빌드한 앱을 켠다. 빌드는 코드가 바뀌었을 때만 한다.
+ * 빌드에 실패하면 앱을 못 쓰는 것보다 느린 편이 나으므로 개발 서버로 켠다.
+ */
+function prepareApp(env: NodeJS.ProcessEnv): "start" | "dev" {
+  const run = (script: string) => spawnSync(`npm run -s ${script}`, { shell: true, stdio: "inherit", env }).status === 0;
+  if (!run("db:migrate")) console.log("DB를 최신 구조로 맞추지 못했습니다. DB가 켜져 있는지 확인해 주세요.");
+  const stamp = `${sourceStamp()} ${env.ESTATE_LOCAL_SYSTEM}`;
+  if (isBuilt(stamp)) return "start";
+  console.log("바뀐 코드로 앱을 준비합니다. 1분 정도 걸릴 수 있습니다.");
+  if (!run("build")) {
+    console.log("앱을 빌드하지 못해 개발 모드로 켭니다. 화면을 여는 속도가 느릴 수 있습니다.");
+    return "dev";
+  }
+  saveStamp(stamp);
+  return "start";
+}
+
 const showSystemLink = await ensureSystemServer();
 if (await appReady()) {
   openBrowser();
   await replaceStaleSystemServer();
 } else {
-  const server = spawn(`npm run -s dev -- --hostname ${hostname} --port ${port}`, {
-    shell: true, stdio: "inherit",
-    env: { ...process.env, ESTATE_LOCAL_SYSTEM: showSystemLink ? "1" : "" },
+  const env = { ...process.env, ESTATE_LOCAL_SYSTEM: showSystemLink ? "1" : "" };
+  const server = spawn(`npm run -s ${prepareApp(env)} -- --hostname ${hostname} --port ${port}`, {
+    shell: true, stdio: "inherit", env,
   });
   let ended = false;
   const finished = new Promise<number>((resolve) => {

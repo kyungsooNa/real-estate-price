@@ -69,6 +69,24 @@ jobs:
           call replaceStaleSystemServer
           curl -sf http://127.0.0.1:3001/ | grep -q '<!-- 새 화면 -->'
           git checkout scripts/system.html
+      - name: 앱을 빌드해서 켜고, 관리 스크립트로 끄기 (DB 없음)
+        shell: pwsh
+        run: |
+          $env:ESTATE_SKIP_BROWSER = '1'
+          Start-Process cmd.exe -ArgumentList '/d /c npm run -s web > web.log 2>&1' -WindowStyle Hidden
+          $ready = $false
+          foreach ($i in 1..90) {
+            try { $ready = (Invoke-WebRequest http://127.0.0.1:3000/estate-runtime.txt -TimeoutSec 2).StatusCode -eq 200 } catch {}
+            if ($ready) { break }
+            Start-Sleep 1
+          }
+          Get-Content web.log
+          if (-not $ready) { throw '앱이 켜지지 않았습니다.' }
+          if ((Invoke-WebRequest http://127.0.0.1:3000/system).Content -notmatch '시스템 관리') { throw '관리 화면이 없습니다.' }
+          if (-not (Test-Path .next/estate-build.txt)) { throw '빌드한 앱으로 켜지지 않았습니다.' }
+          powershell.exe -NoProfile -File scripts/system.ps1 -Action stop
+          if ($LASTEXITCODE -ne 0) { throw '앱을 끄지 못했습니다.' }
+          if (Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue) { throw '앱이 아직 켜져 있습니다.' }
       - name: 결과 파일 확인
         shell: bash
         run: |

@@ -13,3 +13,10 @@ export interface AreaRange {
   max: number | null;
 }
 export const ALL_AREAS: AreaRange = { min: null, max: null };
+
+/**
+ * 시군구 코드가 시·도(11) 또는 시군구(11680)에 드는지. 숫자 다섯 자리의 범위로 비교한다.
+ * 앞글자 비교(starts_with)는 DB가 몇 곳이나 해당하는지 어림하지 못해 느린 방법을 고른다.
+ */
+export const inRegionSql = (column: string, param: string) =>
+  `${column} BETWEEN rpad(${param}, 5, '0')::char(5) AND rpad(${param}, 5, '9')::char(5)`;

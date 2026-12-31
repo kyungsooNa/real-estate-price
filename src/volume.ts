@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { ALL_AREAS, type AreaRange } from "./area";
+import { ALL_AREAS, inRegionSql, type AreaRange } from "./area";
 import { recentMonths } from "./collector/months";
 
 export interface MonthlyVolume {
@@ -22,19 +22,19 @@ export async function getMonthlyVolume(
   pool: pg.Pool, region: string, area: AreaRange = ALL_AREAS, now = new Date(),
 ): Promise<MonthlyVolume[]> {
   const { rows } = await pool.query<{ month: string; tradeCount: number; missing: boolean }>(
-    `WITH districts AS (SELECT DISTINCT sgg_cd FROM collected_months WHERE starts_with(sgg_cd, $1))
+    `WITH districts AS (SELECT DISTINCT sgg_cd FROM collected_months WHERE ${inRegionSql("sgg_cd", "$1")})
      SELECT ym AS month, coalesce(t.count, 0)::int AS "tradeCount",
             EXISTS (SELECT 1 FROM districts d WHERE NOT EXISTS (
               SELECT 1 FROM collected_months m WHERE m.sgg_cd = d.sgg_cd AND m.deal_ym = ym)) AS missing
      FROM unnest($2::text[]) AS ym
      LEFT JOIN (
        SELECT deal_ym, count(*) AS count FROM active_trades
-       WHERE sgg_cd IN (SELECT sgg_cd FROM districts) AND deal_ym = ANY ($2::text[])
+       WHERE sgg_cd IN (SELECT sgg_cd FROM districts) AND deal_date >= to_date(($2::text[])[1], 'YYYYMM') AND deal_ym = ANY ($2::text[])
          AND ($3::numeric IS NULL OR area_m2 >= $3) AND ($4::numeric IS NULL OR area_m2 < $4)
        GROUP BY 1
      ) t ON t.deal_ym = ym
      ORDER BY ym`,
-    [region, recentMonths(12, now), area.min, area.max],
+    [region, recentMonths(12, now).sort(), area.min, area.max],
   );
   return rows.map(({ month, tradeCount, missing }) => ({
     month, tradeCount, state: missing ? "missing" : isOpen(month, now) ? "open" : "complete",
