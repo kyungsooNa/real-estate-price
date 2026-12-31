@@ -77,6 +77,7 @@ export function SiteFrame({ localSystem, children }: { localSystem: boolean; chi
         </div>
         <nav id="site-menu" aria-label="주요 메뉴">
           <NavLink href="/find">조건 검색</NavLink>
+          <NavLink href="/trend">시세 동향</NavLink>
           <NavLink href="/compare">단지 비교</NavLink>
           <NavLink href="/watch" badge={<WatchBadge />}>관심 단지</NavLink>
           {localSystem && <a href="http://127.0.0.1:3001/">시스템 관리</a>}
