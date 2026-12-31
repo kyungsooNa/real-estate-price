@@ -43,19 +43,50 @@ h2 { font-size: 1.125rem; margin: 0; }
 h3 { font-size: 1rem; margin: 0; }
 p { margin: 0; }
 .shell { max-width: 760px; margin: 0 auto; padding: 0 16px 48px; }
+/* 왼쪽 메뉴를 펴면 본문이 좁아지므로 창이 아니라 본문 폭을 기준으로 나눈다. */
+.content { container: page / inline-size; min-width: 0; }
 /* 넓은 화면에서는 단지 상세만 두 단으로 쓴다. 목록은 이름과 금액이 멀어지지 않게 좁은 폭을 유지한다. */
-@media (min-width: 960px) {
+@container page (min-width: 960px) {
   .shell { max-width: 1120px; }
   main:not(.wide) { max-width: 728px; margin: 0 auto; }
   .columns { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 0 16px; align-items: start; }
 }
-.site-header { display: flex; flex-wrap: wrap; column-gap: 16px; justify-content: space-between; align-items: center; padding: 16px 0 24px; }
-.site-header a { color: inherit; text-decoration: none; font-weight: 700; padding: 8px 0; }
-.site-header nav { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.site-header { display: flex; align-items: center; gap: 4px; padding: 12px 0 20px; }
+.brand { color: inherit; text-decoration: none; font-weight: 700; padding: 8px 0; white-space: nowrap; }
+.menu-button {
+  position: relative; display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; margin-left: -10px; padding: 0;
+  color: inherit; background: none; border: 0; border-radius: 10px; cursor: pointer;
+}
+.menu-button:hover, .sidebar nav a:hover { background: var(--missing); }
+.menu-button .count { top: 0; right: -4px; }
+.sidebar { width: 216px; padding: 12px; overflow-y: auto; background: var(--surface); border-right: 1px solid var(--line); }
+.sidebar-head { display: flex; align-items: center; gap: 4px; }
+.sidebar .menu-button { margin-left: 0; }
+.sidebar nav { display: grid; gap: 4px; margin-top: 12px; }
+.sidebar nav a {
+  position: relative; display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 8px 12px; overflow: hidden;
+  color: inherit; text-decoration: none; font-weight: 500; border-radius: 8px;
+}
+.sidebar nav a[aria-current] { color: var(--accent); font-weight: 700; box-shadow: inset 3px 0 var(--accent); }
+.sidebar nav .count { position: static; }
+.when-closed { display: none; }
+@media (max-width: 959.98px) {
+  .sidebar { display: none; position: fixed; inset: 0 auto 0 0; z-index: 11; width: min(280px, 84vw); }
+  .frame[data-drawer] .sidebar { display: block; }
+  .backdrop { position: fixed; inset: 0; z-index: 10; background: rgb(0 0 0 / 0.45); }
+  html:has(.frame[data-drawer]) { overflow: hidden; }
+}
+@media (min-width: 960px) {
+  .frame { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .sidebar { position: sticky; top: 0; height: 100vh; }
+  .site-header .menu-button, html:not([data-menu="closed"]) .site-header { display: none; }
+  html:not([data-menu="closed"]) .shell { padding-top: 24px; }
+  html[data-menu="closed"] .sidebar { width: 68px; }
+  html[data-menu="closed"] .sidebar :is(nav, .brand) { display: none; }
+  html[data-menu="closed"] .when-closed { display: contents; }
+}
 .site-footer { margin-top: 48px; padding: 16px 0 24px; border-top: 1px solid var(--line); }
 .site-footer a { color: inherit; }
-.site-header nav a { position: relative; font-weight: 500; white-space: nowrap; }
-.site-header nav a[aria-current] { color: var(--accent); font-weight: 700; box-shadow: inset 0 -2px var(--accent); }
 /* 금방 열리는 화면에서 깜빡이지 않도록 잠시 뒤에 나타난다. */
 .pending { display: none; }
 .pending[data-pending] {
@@ -242,8 +273,8 @@ td { font-variant-numeric: tabular-nums; }
 .pin.on { z-index: 2; color: #ffffff; background: #191919; border-color: #ffffff; }
 .map-list { margin-top: 8px; }
 .map-list .results { margin-top: 8px; }
-@media (max-width: 959px) { .wide-only { display: none; } }
-@media (min-width: 960px) {
+@container page (max-width: 959.98px) { .wide-only { display: none; } }
+@container page (min-width: 960px) {
   .map-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 16px; height: calc(100vh - 32px); max-height: 800px; min-height: 420px; margin-top: 12px; }
   .map-split .map { order: 1; height: auto; margin: 0; }
   .map-split .map-list { margin: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -251,9 +282,6 @@ td { font-variant-numeric: tabular-nums; }
 .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
 .pager a { padding: 8px 0; }
 @media (max-width: 480px) {
-  .site-header { column-gap: 12px; }
-  .site-header nav { gap: 0 12px; }
-  .site-header nav a { font-size: 0.9375rem; }
   .stats { grid-template-columns: 1fr; }
   .home-results li { grid-template-columns: 1fr; }
   .home-results .compare-start { justify-self: end; padding: 8px 16px; min-height: 40px; align-items: center; }
