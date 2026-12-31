@@ -39,8 +39,15 @@ export interface RegionStatus {
   missingMonths: string[];
   /** 마지막 시도가 실패한 달. 최신순 */
   failedMonths: string[];
+  /** 수집은 됐지만 거래가 0건인 달. 최신순 */
+  emptyMonths: string[];
   lastSuccessAt: Date | null;
 }
+
+/** 거래가 드문 군이나 막 시작한 달도 0건일 수 있어, 이만큼 쌓여야 확인할 일로 본다. */
+const EMPTY_LIMIT = 3;
+export const hasEmptyMonths = (r: RegionStatus) => r.emptyMonths.length >= EMPTY_LIMIT;
+export const needsCheck = (r: RegionStatus) => r.failedMonths.length > 0 || r.missingMonths.length > 0 || hasEmptyMonths(r);
 
 /** 월별 현황을 구별로 줄인다. 확인이 필요한 구를 앞에, 그 안에서는 구 코드 순서로 둔다. */
 export function summarizeStatus(rows: MonthStatus[]): RegionStatus[] {
@@ -58,10 +65,10 @@ export function summarizeStatus(rows: MonthStatus[]): RegionStatus[] {
       tradeCount: own.reduce((sum, r) => sum + r.tradeCount!, 0),
       missingMonths: from ? monthsBetween(from, newest!).filter((ym) => !months.includes(ym)).reverse() : [],
       failedMonths: rows.filter((r) => r.sggCd === sggCd && r.latestResult === "failed").map((r) => r.dealYm).sort().reverse(),
+      emptyMonths: own.filter((r) => r.tradeCount === 0).map((r) => r.dealYm).sort().reverse(),
       lastSuccessAt: own.map((r) => r.lastSuccessAt).reduce((a, b) => (!a || (b && b > a) ? b : a), null),
     };
   });
-  const needsCheck = (r: RegionStatus) => r.failedMonths.length > 0 || r.missingMonths.length > 0;
   return [...regions.filter(needsCheck), ...regions.filter((r) => !needsCheck(r))];
 }
 

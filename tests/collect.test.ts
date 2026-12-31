@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { collectDistricts, collectMonths } from "../src/collector/collect";
-import { getCollectionStatus, listCollectedDistricts, summarizeStatus, type MonthStatus } from "../src/collector/status";
+import { getCollectionStatus, listCollectedDistricts, needsCheck, summarizeStatus, type MonthStatus } from "../src/collector/status";
 import type { RawItem } from "../src/molit/parse";
 import { createTestDb } from "./db";
 import { fakeApi, gatewayErrorXml, item } from "./helpers";
@@ -68,12 +68,23 @@ test("수집 현황 요약: 구별로 기간·빠진 달·실패한 달을 모�
     never("11650", "202602"),
     failed(ok("11680", "202602", 4)), // 전에 성공한 달을 다시 받다가 실패
   ])).toEqual([
-    { sggCd: "11380", from: "202511", to: "202601", collectedMonths: 2, tradeCount: 20, missingMonths: ["202602", "202512"], failedMonths: [], lastSuccessAt: at(2) },
-    { sggCd: "11650", from: null, to: null, collectedMonths: 0, tradeCount: 0, missingMonths: [], failedMonths: ["202602"], lastSuccessAt: null },
-    { sggCd: "11680", from: "202602", to: "202602", collectedMonths: 1, tradeCount: 10, missingMonths: [], failedMonths: ["202602"], lastSuccessAt: at(4) },
-    { sggCd: "11110", from: "202511", to: "202602", collectedMonths: 4, tradeCount: 40, missingMonths: [], failedMonths: [], lastSuccessAt: at(5) },
+    { sggCd: "11380", from: "202511", to: "202601", collectedMonths: 2, tradeCount: 20, missingMonths: ["202602", "202512"], failedMonths: [], emptyMonths: [], lastSuccessAt: at(2) },
+    { sggCd: "11650", from: null, to: null, collectedMonths: 0, tradeCount: 0, missingMonths: [], failedMonths: ["202602"], emptyMonths: [], lastSuccessAt: null },
+    { sggCd: "11680", from: "202602", to: "202602", collectedMonths: 1, tradeCount: 10, missingMonths: [], failedMonths: ["202602"], emptyMonths: [], lastSuccessAt: at(4) },
+    { sggCd: "11110", from: "202511", to: "202602", collectedMonths: 4, tradeCount: 40, missingMonths: [], failedMonths: [], emptyMonths: [], lastSuccessAt: at(5) },
   ]);
   expect(summarizeStatus([])).toEqual([]);
+});
+
+test("수집 현황: 거래가 0건인 달이 석 달 이상인 지역만 확인이 필요하다", () => {
+  const month = (sggCd: string, dealYm: string, tradeCount: number): MonthStatus =>
+    ({ sggCd, dealYm, tradeCount, cancelledCount: 0, lastSuccessAt: new Date(), latestResult: "success", finishedAt: new Date() });
+  const [first, second] = summarizeStatus([
+    month("41570", "202601", 0), month("41570", "202602", 0), month("41570", "202603", 9), month("41570", "202604", 9),
+    month("41597", "202601", 0), month("41597", "202602", 0), month("41597", "202603", 0), month("41597", "202604", 9),
+  ]);
+  expect(first).toMatchObject({ sggCd: "41597", emptyMonths: ["202603", "202602", "202601"] });
+  expect([needsCheck(first!), needsCheck(second!)]).toEqual([true, false]);
 });
 
 test("같은 월을 다시 수집해도 건수가 유지되고, 내용이 같은 거래도 보존된다", async () => {
