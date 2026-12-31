@@ -1,15 +1,17 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { getPool } from "../src/db";
 import { parseFind } from "../src/find";
 import { formatMonth } from "../src/format";
 import { isValidSearchQuery } from "../src/http";
 import { findTrades, getCoverage, getLocations, hasLocations, listNeighborhoods, listRecentDeals, searchComplexes } from "../src/queries";
-import { findHref, matchRegions, regionName, regionsLabel, trendHref } from "../src/regions";
+import { findHref, groupDistricts, matchRegions, regionName, regionsLabel, trendHref } from "../src/regions";
 import { ComplexList } from "./complex-list";
 import { FindMap } from "./find/find-map";
 import { LinkPending } from "./link-pending";
 import { NeighborhoodPicker } from "./neighborhood-picker";
 import { RecentComplexes } from "./recent-complexes";
+import { TrendSummary } from "./trend/trend-summary";
 import { WatchNotice } from "./watch/watch-provider";
 
 const LIMIT = 50;
@@ -104,13 +106,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ q
         </section>
       )}
       {!query && coverage.length > 0 && (
-        <section style={{ marginTop: 32 }}>
-          <div className="section-head">
-            <h2>시세 동향</h2>
-            <Link href="/trend">지역별 변동률 보기<LinkPending /></Link>
-          </div>
-          <p className="muted">같은 단지·면적끼리 비교해 구와 동이 얼마나 오르내렸는지 봅니다.</p>
-        </section>
+        <Suspense>
+          <TrendSummary provinces={groupDistricts(coverage.map((c) => c.sggCd)).map((g) => g.province)} />
+        </Suspense>
       )}
       {!query && <RecentComplexes />}
 

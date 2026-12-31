@@ -4,14 +4,15 @@ import { getPool } from "../../src/db";
 import { AREA_BANDS } from "../../src/find";
 import { formatDate, formatMonth } from "../../src/format";
 import {
-  BASE_WEEKS, CHANGE_WEEKS, changePeriod, DEFAULT_WEEKS, formatChange, getMissingMonths, getPairChanges, groupChanges, MIN_PAIRS,
-  summarizeChanges, type ChangeSummary,
+  BASE_WEEKS, CHANGE_WEEKS, changePeriod, DEFAULT_WEEKS, getMissingMonths, getPairChanges, groupChanges, MIN_PAIRS,
+  summarizeChanges,
 } from "../../src/price-change";
 import { getCoverage } from "../../src/queries";
 import { districtName, findHref, groupDistricts, regionName } from "../../src/regions";
 import { getMonthlyVolume } from "../../src/volume";
 import { LinkPending } from "../link-pending";
 import { BandSelect } from "./band-select";
+import { Change } from "./change";
 import { VolumeChart } from "./volume-chart";
 
 interface Props {
@@ -30,16 +31,6 @@ async function readParams(searchParams: Props["searchParams"]) {
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const { region, band } = await readParams(searchParams);
   return { title: region ? `${[regionName(region), band?.label].filter(Boolean).join(" ")} 시세 동향` : "시세 동향" };
-}
-
-function Change({ summary: { change, clear } }: { summary: ChangeSummary }) {
-  if (change === null) return <span className="muted">표본 부족</span>;
-  return (
-    <>
-      <strong className={!clear ? "flat" : change > 0 ? "up" : "down"}>{formatChange(change)}</strong>
-      {!clear && <span className="muted"> 오차 범위 안</span>}
-    </>
-  );
 }
 
 export default async function TrendPage({ searchParams }: Props) {
