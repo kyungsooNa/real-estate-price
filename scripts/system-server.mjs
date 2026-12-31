@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -6,12 +6,15 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 
 export const APP_URL = "http://127.0.0.1:3000/";
 export const SYSTEM_URL = "http://127.0.0.1:3001/";
 const system = new URL(SYSTEM_URL);
 const root = fileURLToPath(new URL("../", import.meta.url));
 const worker = fileURLToPath(new URL("./system.ps1", import.meta.url));
+const dailyStatusWorker = fileURLToPath(new URL("./daily-collection-status.ps1", import.meta.url));
+const runFile = promisify(execFile);
 const healthLabel = "estate-local-system";
 const runtimeUrl = new URL("estate-runtime.txt", APP_URL);
 const localAppData = process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local");
@@ -92,14 +95,33 @@ function spawnWorker(action) {
   });
 }
 
+async function checkWindowsDailyCollection() {
+  if (process.platform !== "win32") return { state: "unavailable" };
+  const { stdout } = await runFile("powershell.exe", [
+    "-NoLogo", "-NoProfile", "-NonInteractive", "-File", dailyStatusWorker,
+  ], { cwd: root, windowsHide: true, timeout: 6000, maxBuffer: 32_768 });
+  return JSON.parse(stdout);
+}
+
 export async function createSystemServer({
   historyFile = collectionHistoryFile, startWorker = spawnWorker, checkApp = appReady,
+  checkDailyCollection = checkWindowsDailyCollection,
 } = {}) {
   const token = randomUUID();
   const page = (await readFile(new URL("./system.html", import.meta.url), "utf8")).replaceAll("SYSTEM_NONCE", token);
   let task = null;
   let lastCollection = await readLastCollection(historyFile);
+  let dailyCollectionCheck;
+  let dailyCollectionExpires = 0;
   const actions = new Map([["/api/update", "update"], ["/api/stop", "stop"], ["/api/collect", "collect"]]);
+
+  function dailyCollectionStatus() {
+    if (!dailyCollectionCheck || Date.now() >= dailyCollectionExpires) {
+      dailyCollectionExpires = Date.now() + 8000;
+      dailyCollectionCheck = checkDailyCollection().catch(() => ({ state: "unavailable" }));
+    }
+    return dailyCollectionCheck;
+  }
 
   function run(action) {
     const result = { action, ok: null, output: "" };
@@ -156,6 +178,10 @@ export async function createSystemServer({
       const running = task?.ok === null ? null : await checkApp();
       response.setHeader("Content-Type", "application/json; charset=utf-8");
       return response.end(JSON.stringify({ running, task, lastCollection }));
+    }
+    if (request.method === "GET" && request.url === "/api/daily-collection") {
+      response.setHeader("Content-Type", "application/json; charset=utf-8");
+      return response.end(JSON.stringify(await dailyCollectionStatus()));
     }
     if (request.method === "POST") {
       if (request.headers.origin !== `http://${host}`) return response.writeHead(403).end();
