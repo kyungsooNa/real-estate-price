@@ -54,10 +54,10 @@ export function SiteFrame({ localSystem, children }: { localSystem: boolean; chi
     document.documentElement.dataset.menu = next ? "closed" : "open";
     store.write(next ? "closed" : null);
   }
-  /** 다른 화면으로 갈 때는 그 화면이 준비되면 닫히고, 지금 화면이나 새 탭이면 바로 닫는다. */
+  /** 다른 화면으로 갈 때는 그 화면이 준비되면 닫히고, 지금 화면이면 바로 닫는다. */
   function onMenuClick(e: MouseEvent<HTMLElement>) {
     const link = (e.target as Element).closest("a");
-    if (link && (link.target === "_blank" || link.pathname === pathname)) setDrawer(false);
+    if (link?.origin === location.origin && link.pathname === pathname) setDrawer(false);
   }
 
   return (
@@ -79,7 +79,7 @@ export function SiteFrame({ localSystem, children }: { localSystem: boolean; chi
           <NavLink href="/find">조건 검색</NavLink>
           <NavLink href="/compare">단지 비교</NavLink>
           <NavLink href="/watch" badge={<WatchBadge />}>관심 단지</NavLink>
-          {localSystem && <a href="http://127.0.0.1:3001/" target="_blank" rel="noreferrer">시스템 관리</a>}
+          {localSystem && <a href="http://127.0.0.1:3001/">시스템 관리</a>}
         </nav>
       </aside>
       <div className="content" inert={drawer}>
