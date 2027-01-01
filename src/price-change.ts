@@ -3,7 +3,8 @@ import { ALL_AREAS, AREA_GROUP_SQL, inRegionSql, type AreaRange } from "./area";
 
 /** 최근 몇 주를 볼지 */
 export const CHANGE_WEEKS = [1, 4, 12];
-export const DEFAULT_WEEKS = 4;
+// 최근 4주는 신고가 덜 들어와 실제 데이터(2027-01-01, 서울 84㎡)에서 방향을 말할 수 있는 구가 없었다.
+export const DEFAULT_WEEKS = 12;
 /** 비교 기준: 최근 기간 바로 앞의 12주 */
 export const BASE_WEEKS = 12;
 /** 비교한 단지·면적이 이보다 적으면 수치를 내지 않는다. */

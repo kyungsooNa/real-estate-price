@@ -52,6 +52,7 @@ export default async function TrendPage({ searchParams }: Props) {
   const isDistrict = region.length > 2;
   const total = summarizeChanges(pairs);
   const rows = groupChanges(pairs, isDistrict ? (p) => p.umdName : (p) => p.sggCd, isDistrict ? undefined : districtName);
+  const unclear = weeks < DEFAULT_WEEKS && !rows.some((row) => row.clear);
   const unit = isDistrict ? "동" : region === "11" ? "구" : "시·군·구";
   const href = (next: { region?: string; weeks?: number; area?: string }) => `/trend?${new URLSearchParams({
     region: next.region ?? region, weeks: String(next.weeks ?? weeks), area: next.area ?? band?.key ?? "",
@@ -106,6 +107,12 @@ export default async function TrendPage({ searchParams }: Props) {
 
       <section className="card">
         <h2>{unit}별 변동률</h2>
+        {unclear && (
+          <p className="muted">
+            최근 {weeks}주에는 거래가 적어 방향을 말할 수 있는 {unit}{isDistrict ? "이" : "가"} 없습니다.{" "}
+            <Link href={href({ weeks: DEFAULT_WEEKS })} scroll={false}>최근 {DEFAULT_WEEKS}주로 보기</Link>
+          </p>
+        )}
         {rows.length === 0 ? <p className="muted">이 기간에 비교할 수 있는 거래가 없습니다.</p> : (
           <table className="changes">
             <thead><tr><th>{unit}</th><th>변동률</th><th>비교한 곳</th></tr></thead>
