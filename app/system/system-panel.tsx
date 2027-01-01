@@ -37,14 +37,18 @@ export function SystemPanel() {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     let wasLost = false;
+    let updating = false;
     async function poll() {
       try {
         const response = await fetch("/api/system/status");
         if (stopped) return;
         if (response.ok) {
-          // 앱이 다시 켜졌으면 새 코드의 화면을 받는다.
-          if (wasLost) return location.reload();
-          setStatus(await response.json());
+          const next: Status = await response.json();
+          // 앱이 다시 켜졌으면 새 코드의 화면을 받는다. 금방 켜지면 끊긴 것을 모를 수 있어 작업이 끝났는지도 본다.
+          const done = updating && next.task?.ok !== null && next.task?.ok !== false;
+          if (wasLost || done) return location.reload();
+          updating = next.task?.action === "update" && next.task.ok === null;
+          setStatus(next);
           setRequested(null);
           setLost(null);
         } else setLost("helper");

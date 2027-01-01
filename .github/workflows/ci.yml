@@ -128,9 +128,11 @@ jobs:
           $took = (Get-Date) - $started
           if ($code -ne 0) { throw '업데이트하지 못했습니다.' }
           Stop-Job $probe
-          $off = @(Receive-Job $probe | Where-Object { -not $_.Ok })
-          $seconds = if ($off) { ($off[-1].At - $off[0].At).TotalSeconds } else { 0 }
-          Write-Output "전체 $([int]$took.TotalSeconds)초, 끊긴 시간 $([int]$seconds)초"
+          # 응답한 시각 사이의 가장 긴 간격. 실제로 끊긴 시간보다 조금 길다.
+          $on = @(Receive-Job $probe | Where-Object { $_.Ok } | ForEach-Object { $_.At })
+          if ($on.Count -lt 5) { throw '앱이 켜져 있는지 재지 못했습니다.' }
+          $seconds = (1..($on.Count - 1) | ForEach-Object { ($on[$_] - $on[$_ - 1]).TotalSeconds } | Measure-Object -Maximum).Maximum
+          Write-Output ('전체 {0:n1}초, 끊긴 시간 최대 {1:n1}초' -f $took.TotalSeconds, $seconds)
           if ((Invoke-WebRequest http://127.0.0.1:3000/watch).Content -notmatch '새 관심 단지') { throw '새 코드로 켜지지 않았습니다.' }
           if (-not (Test-Path .next-b/estate-build.txt)) { throw '다른 폴더에 빌드하지 않았습니다.' }
           if ($seconds -gt 30) { throw '너무 오래 끊겼습니다.' }
