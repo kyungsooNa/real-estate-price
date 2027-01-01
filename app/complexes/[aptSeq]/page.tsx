@@ -7,7 +7,7 @@ import { compareHref, pickArea } from "../../../src/compare";
 import { getPool } from "../../../src/db";
 import { AREA_BANDS } from "../../../src/find";
 import { formatAmount, formatDate, formatDong, formatElapsed, formatFloor, formatLatestDayPrice, formatMonth } from "../../../src/format";
-import { getComplex, getEventCursor, getLocations, getTrend, getYearlyMedians, hasLocations, listTrades, type YearlyMedian } from "../../../src/queries";
+import { getComplex, getEventCursor, getExtremeDeals, getLocations, getTrend, getYearlyMedians, hasLocations, listTrades, type YearlyMedian } from "../../../src/queries";
 import { districtName, findHref, placeName, trendHref } from "../../../src/regions";
 import { ComplexName } from "../../complex-name";
 import { AreaSelect } from "../../area-select";
@@ -20,6 +20,8 @@ import { TradeChart } from "./trade-chart";
 const PAGE_SIZE = 20;
 /** 면적이 이보다 많으면 버튼이 가격을 화면 아래로 밀어내므로 선택 상자로 바꾼다. */
 const MAX_AREA_CHIPS = 4;
+/** 면적이 이보다 많으면 면적별 표를 접어 둔다. */
+const MAX_AREA_ROWS = 8;
 const RANGES = [{ months: 12, label: "1년" }, { months: 36, label: "3년" }];
 
 /** 1년을 다 담지 못했거나 수집하지 않은 달이 있는 해에 붙이는 설명 */
@@ -56,9 +58,10 @@ export default async function ComplexPage({ params, searchParams }: Props) {
   const mixed = selected.exactAreas.length > 1;
   // 거래보다 먼저 읽어야 그 사이의 변경을 이미 본 것으로 치지 않는다.
   const cursor = await getEventCursor(getPool());
-  const [trend, yearly, history, [location]] = await Promise.all([
+  const [trend, yearly, extremes, history, [location]] = await Promise.all([
     getTrend(getPool(), complex.aptSeq, { area, months }),
     getYearlyMedians(getPool(), complex.aptSeq, { area }),
+    getExtremeDeals(getPool(), complex.aptSeq, { area }),
     listTrades(getPool(), complex.aptSeq, { area, page, limit: PAGE_SIZE }),
     hasLocations(getPool()).then((any) => (any ? getLocations(getPool(), [complex.aptSeq]) : [])),
   ]);
@@ -163,6 +166,25 @@ export default async function ComplexPage({ params, searchParams }: Props) {
             <p className="muted">신고 기한이 계약 후 30일이라, 최근 한 달의 거래는 더 늘어날 수 있습니다.</p>
           </section>
 
+          {extremes && extremes.highest.amountManwon > extremes.lowest.amountManwon && (
+            <section className="card">
+              <h2>최고가와 최저가 거래</h2>
+              <p className="muted">전용 {formatAreaGroup(area)} · 최근 36개월 (해제 제외)</p>
+              <dl className="extremes">
+                {([["최고가", extremes.highest], ["최저가", extremes.lowest]] as const).map(([label, deal]) => (
+                  <div key={label}>
+                    <dt className="muted">{label}</dt>
+                    <dd>
+                      <strong>{formatAmount(deal.amountManwon)}</strong>{deal.dealingType === "직거래" && <> <span className="badge">직거래</span></>}
+                      <span className="muted">{[formatDate(deal.dealDate), formatFloor(deal.floor), mixed && `${deal.areaM2}㎡`].filter(Boolean).join(" · ")}</span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="muted">층·동·수리 상태가 달라 두 금액의 차이를 시세 변화로 보기 어렵습니다.</p>
+            </section>
+          )}
+
           <section className="card">
             <h2>연도별 중위값</h2>
             <p className="muted">전용 {formatAreaGroup(area)} · 최근 36개월</p>
@@ -184,6 +206,30 @@ export default async function ComplexPage({ params, searchParams }: Props) {
               해마다 거래된 층과 동이 달라 차이를 그대로 상승률로 보기 어렵습니다. 거래가 적은 해는 한두 건에 크게 달라집니다.
             </p>
           </section>
+
+          {complex.areas.length > 1 && (
+            <section className="card">
+              <h2>면적별 최근 실거래</h2>
+              <details className="areas" open={complex.areas.length <= MAX_AREA_ROWS}>
+                <summary>이 단지의 전용면적 {complex.areas.length}종</summary>
+                <table>
+                  <thead><tr><th>전용면적</th><th>최근 실거래</th><th>계약일</th></tr></thead>
+                  <tbody>
+                    {complex.areas.map((a) => (
+                      <tr key={a.area}>
+                        <td>
+                          {a === selected ? <strong>{formatAreaGroup(a.area)}<span className="muted note">보는 중</span></strong>
+                            : <Link href={href({ area: a.area })}>{formatAreaGroup(a.area)}<LinkPending /></Link>}
+                        </td>
+                        <td>{a.latestDeal ? formatLatestDayPrice(a.latestDeal) : "유효 거래 없음"}</td>
+                        <td>{a.latestDeal && <>{formatDate(a.latestDeal.dealDate)}<span className="muted note">{formatElapsed(a.latestDeal.dealDate)}</span></>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </details>
+            </section>
+          )}
 
           {location && <LocationMap name={complex.name} lng={location.lng} lat={location.lat} />}
         </div>

@@ -216,7 +216,14 @@ td { font-variant-numeric: tabular-nums; }
 .trades th, .trades td { white-space: nowrap; }
 .trades td:nth-child(2) { white-space: normal; }
 .trades .sub { display: block; font-size: 0.8125rem; }
-.yearly .note { display: block; }
+.yearly .note, .areas .note { display: block; font-weight: 400; }
+.areas summary { padding: 8px 0; cursor: pointer; }
+.areas a { position: relative; display: inline-block; overflow: hidden; }
+.areas :is(th, td):last-child { white-space: nowrap; }
+.extremes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; margin: 12px 0; }
+.extremes dd { margin: 0; }
+.extremes dd strong { font-size: 1.125rem; }
+.extremes dd .muted { display: block; }
 .cancelled td { color: var(--text-2); }
 .cancelled s { margin-right: 6px; }
 .badge { display: inline-block; border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; font-size: 0.75rem; }

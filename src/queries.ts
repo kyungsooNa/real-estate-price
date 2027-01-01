@@ -229,6 +229,27 @@ export async function getYearlyMedians(
   return rows;
 }
 
+export interface ExtremeDeal extends Deal {
+  dealingType: string | null;
+}
+
+/** 최근 36개월에서 가장 비싼 거래와 가장 싼 거래. 금액이 같으면 나중 거래다. 해제 건은 제외한다. */
+export async function getExtremeDeals(
+  pool: pg.Pool,
+  aptSeq: string,
+  { area, now = new Date() }: { area: number; now?: Date },
+): Promise<{ highest: ExtremeDeal; lowest: ExtremeDeal } | null> {
+  const { from, to } = periodOf(36, now);
+  const pick = (direction: "ASC" | "DESC") => pool.query<ExtremeDeal>(
+    `SELECT ${DEAL_COLUMNS}, dealing_type AS "dealingType" FROM active_trades
+     WHERE apt_seq = $1 AND ${AREA_GROUP_SQL} = $2 AND deal_date BETWEEN $3 AND $4
+     ORDER BY amount_manwon ${direction}, ${NEWEST_FIRST} LIMIT 1`,
+    [aptSeq, area, from, to],
+  );
+  const [high, low] = await Promise.all([pick("DESC"), pick("ASC")]);
+  return high.rows[0] && low.rows[0] ? { highest: high.rows[0], lowest: low.rows[0] } : null;
+}
+
 export interface TradeFilter {
   /** 시군구 코드 다섯 자리, 또는 시·도 전체를 뜻하는 앞 두 자리 */
   sggCd: string | null;

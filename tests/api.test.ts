@@ -9,7 +9,7 @@ import { reportAreas } from "../src/area-report";
 import { replaceMonth } from "../src/collector/store";
 import { createPool, getPool } from "../src/db";
 import { parseTrade, type RawItem } from "../src/molit/parse";
-import { getCoverage, getYearlyMedians, listRecentDeals } from "../src/queries";
+import { getCoverage, getExtremeDeals, getYearlyMedians, listRecentDeals } from "../src/queries";
 import { createTestDb } from "./db";
 import { item } from "./helpers";
 
@@ -224,6 +224,13 @@ test("단지 상세: 같은 ㎡대의 최근 유효 계약일에 12억과 13억�
     { area: 84, exactAreas: [84.92, 84.97], latestDeal: { dealDate: "2024-07-10", dayCount: 2,
       minAmountManwon: 120000, maxAmountManwon: 130000, directCount: 1, brokeredCount: 1 } },
   ]);
+  // 최고·최저가: 해제된 15억과 다른 면적의 8억은 빼고, 36개월 밖이면 없다.
+  const extremes = (now: string) => getExtremeDeals(pool, a.aptSeq, { area: 84, now: new Date(now) });
+  expect(await extremes("2024-07-20")).toMatchObject({
+    highest: { amountManwon: 130000, dealDate: "2024-07-10", floor: 9, dealingType: "직거래" },
+    lowest: { amountManwon: 90000, dealDate: "2024-07-09" },
+  });
+  expect(await extremes("2027-07-20")).toBeNull();
 });
 
 test("검색: 구 이름과 겹치는 말은 단지명에 있는 곳이 먼저 나온다", async () => {
