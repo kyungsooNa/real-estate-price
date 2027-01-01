@@ -73,7 +73,7 @@ function Build-NewApp {
   if ((Get-AppServer).Kind -ne 'running') { return }
   $installed = Join-Path $root 'node_modules\.installed-lock.json'
   if (-not (Test-Path -LiteralPath $installed) -or
-      (Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath (Join-Path $root 'package-lock.json')).Hash) {
+      [IO.File]::ReadAllText($installed) -cne [IO.File]::ReadAllText((Join-Path $root 'package-lock.json'))) {
     Write-Output '설치 패키지가 바뀌어 앱을 먼저 끄고 업데이트합니다. 몇 분 걸릴 수 있습니다.'
     return
   }
