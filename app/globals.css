@@ -260,7 +260,12 @@ td { font-variant-numeric: tabular-nums; }
 .volume-table { margin-top: 8px; }
 .volume-table summary { padding: 8px 0; cursor: pointer; }
 .change-hero strong { font-size: 1.75rem; font-weight: 700; line-height: 1.4; }
-.changes th:not(:first-child), .changes td:not(:first-child) { text-align: right; white-space: nowrap; }
+.changes th:not(:first-child), .changes td:not(:first-child) { text-align: right; }
+.changes :is(th, strong, .muted) { white-space: nowrap; }
+.changes td { overflow-wrap: break-word; }
+.changes td:first-child strong { white-space: normal; }
+.changes .sub { display: block; font-size: 0.8125rem; }
+@media (max-width: 480px) { .changes td .muted { display: block; font-size: 0.8125rem; } }
 .changes th:last-child, .changes td:last-child { padding-right: 0; }
 .explain { margin: 8px 0 0; padding-left: 20px; }
 .status-group { margin-top: 12px; }

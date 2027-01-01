@@ -5,7 +5,7 @@ import { AREA_BANDS } from "../../src/find";
 import { formatAmount, formatDate, formatMonth } from "../../src/format";
 import {
   BASE_WEEKS, CHANGE_WEEKS, changePeriod, DEFAULT_WEEKS, getMissingMonths, getPairChanges, groupChanges, MIN_PAIRS,
-  summarizeChanges,
+  summarizeChanges, type ChangeSummary,
 } from "../../src/price-change";
 import { getCoverage } from "../../src/queries";
 import { getRegionPrices, MIN_TRADES, type RegionPrice } from "../../src/region-price";
@@ -26,7 +26,7 @@ async function readParams(searchParams: Props["searchParams"]) {
   const provinces = groupDistricts((await getCoverage(getPool())).map((c) => c.sggCd));
   const region = [...provinces.map((p) => p.province), ...provinces.flatMap((p) => p.districts)]
     .find((code) => code === params.region) ?? provinces[0]?.province;
-  return { provinces, region, weeks: CHANGE_WEEKS.find((w) => String(w) === params.weeks) ?? DEFAULT_WEEKS, band: AREA_BANDS.find((b) => b.key === params.area) };
+  return { provinces, region, weeks: CHANGE_WEEKS.find((w) => String(w) === params.weeks) ?? DEFAULT_WEEKS, band: AREA_BANDS.find((b) => b.key === params.area), sort: params.sort === "price" ? "price" : "" };
 }
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
@@ -35,7 +35,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 }
 
 export default async function TrendPage({ searchParams }: Props) {
-  const { provinces, region, weeks, band } = await readParams(searchParams);
+  const { provinces, region, weeks, band, sort } = await readParams(searchParams);
   if (!region) {
     return (
       <main>
@@ -49,13 +49,19 @@ export default async function TrendPage({ searchParams }: Props) {
     getPairChanges(getPool(), region, period, band), getMissingMonths(getPool(), region, period),
     getMonthlyVolume(getPool(), region, band), band ? getRegionPrices(getPool(), region, band) : null,
   ]);
+  const byPrice = !!prices && sort === "price";
   const isDistrict = region.length > 2;
   const total = summarizeChanges(pairs);
-  const rows = groupChanges(pairs, isDistrict ? (p) => p.umdName : (p) => p.sggCd, isDistrict ? undefined : districtName);
-  const unclear = weeks < DEFAULT_WEEKS && !rows.some((row) => row.clear);
+  const changes = groupChanges(pairs, isDistrict ? (p) => p.umdName : (p) => p.sggCd, isDistrict ? undefined : districtName);
+  const priceOf = new Map(prices?.rows.map((p) => [p.key!, p]));
+  const changeOf = new Map(changes.map((c) => [c.key, c]));
+  // 1년 안에 거래가 있었지만 변동률을 비교할 거래가 없는 곳도 표에 남긴다.
+  const priceRows = [...priceOf.keys()].map((key) => changeOf.get(key) ?? { key, ...summarizeChanges([]) });
+  const rows = byPrice ? priceRows : [...changes, ...priceRows.filter((row) => !changeOf.has(row.key))];
+  const unclear = weeks < DEFAULT_WEEKS && !changes.some((row) => row.clear);
   const unit = isDistrict ? "동" : region === "11" ? "구" : "시·군·구";
-  const href = (next: { region?: string; weeks?: number; area?: string }) => `/trend?${new URLSearchParams({
-    region: next.region ?? region, weeks: String(next.weeks ?? weeks), area: next.area ?? band?.key ?? "",
+  const href = (next: { region?: string; weeks?: number; area?: string; sort?: string }) => `/trend?${new URLSearchParams({
+    region: next.region ?? region, weeks: String(next.weeks ?? weeks), area: next.area ?? band?.key ?? "", sort: next.sort ?? sort,
   })}`;
 
   const rowLink = (key: string) => (
@@ -106,49 +112,45 @@ export default async function TrendPage({ searchParams }: Props) {
       </section>
 
       <section className="card">
-        <h2>{unit}별 변동률</h2>
+        <h2>{unit}별 변동률{prices && "과 중위 거래가"}</h2>
+        {prices && (
+          <p className="muted">
+            변동률은 최근 {weeks}주, 중위 거래가는 최근 12개월 계약 기준입니다.
+            {notCollected.length > 0 && ` 중위 거래가에서 수집하지 않은 달 ${notCollected.length}개월은 빠졌습니다.`}
+          </p>
+        )}
         {unclear && (
           <p className="muted">
             최근 {weeks}주에는 거래가 적어 방향을 말할 수 있는 {unit}{isDistrict ? "이" : "가"} 없습니다.{" "}
             <Link href={href({ weeks: DEFAULT_WEEKS })} scroll={false}>최근 {DEFAULT_WEEKS}주로 보기</Link>
           </p>
         )}
+        {prices && rows.length > 1 && (
+          <nav className="chips" aria-label="정렬">
+            <Link href={href({ sort: "" })} aria-current={!byPrice || undefined} scroll={false}>변동률 순<LinkPending /></Link>
+            <Link href={href({ sort: "price" })} aria-current={byPrice || undefined} scroll={false}>비싼 순<LinkPending /></Link>
+          </nav>
+        )}
         {rows.length === 0 ? <p className="muted">이 기간에 비교할 수 있는 거래가 없습니다.</p> : (
           <table className="changes">
-            <thead><tr><th>{unit}</th><th>변동률</th><th>비교한 곳</th></tr></thead>
+            <thead><tr><th>{unit}</th><th>변동률</th>{prices && <th>중위 거래가</th>}</tr></thead>
             <tbody>
+              {prices && (
+                <tr>
+                  <td><strong>{regionName(region)}</strong></td>
+                  <ChangeCell summary={total} /><PriceCell price={prices.total} />
+                </tr>
+              )}
               {rows.map((row) => (
                 <tr key={row.key}>
                   <td>{rowLink(row.key)}</td>
-                  <td><Change summary={row} /></td>
-                  <td>{row.pairs}곳</td>
+                  <ChangeCell summary={row} />{prices && <PriceCell price={priceOf.get(row.key)} />}
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </section>
-
-      {band && prices && (
-        <section className="card">
-          <h2>{unit}별 중위 거래가</h2>
-          <p className="muted">
-            {band.label} · 최근 12개월 계약 · 비싼 순
-            {notCollected.length > 0 && ` · 수집하지 않은 달 ${notCollected.length}개월 제외`}
-          </p>
-          {prices.rows.length === 0 ? <p className="muted">이 기간에 거래가 없습니다.</p> : (
-            <table className="changes">
-              <thead><tr><th>{unit}</th><th>중위 거래가</th><th>거래</th></tr></thead>
-              <tbody>
-                <tr>
-                  <td><strong>{regionName(region)}</strong></td><Price price={prices.total} />
-                </tr>
-                {prices.rows.map((row) => <tr key={row.key}><td>{rowLink(row.key!)}</td><Price price={row} /></tr>)}
-              </tbody>
-            </table>
-          )}
-        </section>
-      )}
 
       <section className="card">
         <h2>이렇게 계산합니다</h2>
@@ -164,11 +166,16 @@ export default async function TrendPage({ searchParams }: Props) {
   );
 }
 
-function Price({ price }: { price: RegionPrice }) {
-  return (
-    <>
-      <td>{price.medianManwon === null ? <span className="muted">표본 부족</span> : formatAmount(price.medianManwon)}</td>
-      <td>{price.tradeCount.toLocaleString("ko-KR")}건</td>
-    </>
-  );
-}
+const ChangeCell = ({ summary }: { summary: ChangeSummary }) => (
+  <td>
+    <Change summary={summary} />
+    <span className="muted sub">{summary.pairs.toLocaleString("ko-KR")}곳 비교</span>
+  </td>
+);
+
+const PriceCell = ({ price }: { price: RegionPrice | undefined }) => (
+  <td>
+    {price?.medianManwon ? formatAmount(price.medianManwon) : <span className="muted">표본 부족</span>}
+    <span className="muted sub">{(price?.tradeCount ?? 0).toLocaleString("ko-KR")}건</span>
+  </td>
+);
