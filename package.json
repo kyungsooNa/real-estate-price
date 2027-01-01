@@ -12,6 +12,7 @@
     "build": "next build",
     "start": "next start",
     "web": "tsx scripts/web.ts",
+    "prepare-update": "tsx scripts/prepare-update.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",

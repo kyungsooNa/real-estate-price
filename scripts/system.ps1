@@ -68,6 +68,23 @@ function Update-Main {
   if ($code -ne 0) { throw '코드를 업데이트하지 못했습니다. 위 Git 메시지를 확인해 주세요.' }
 }
 
+# 켜져 있는 앱을 끄기 전에 새 코드를 빌드해 두면 다시 켜는 동안만 끊긴다.
+function Build-NewApp {
+  if ((Get-AppServer).Kind -ne 'running') { return }
+  $installed = Join-Path $root 'node_modules\.installed-lock.json'
+  if (-not (Test-Path -LiteralPath $installed) -or
+      (Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath (Join-Path $root 'package-lock.json')).Hash) {
+    Write-Output '설치 패키지가 바뀌어 앱을 먼저 끄고 업데이트합니다. 몇 분 걸릴 수 있습니다.'
+    return
+  }
+  Write-Output '앱을 켜 둔 채 새 코드를 준비하는 중입니다.'
+  $ErrorActionPreference = 'Continue'
+  & npm.cmd run -s prepare-update 2>&1 | ForEach-Object { $_.ToString() }
+  $code = $LASTEXITCODE
+  $ErrorActionPreference = 'Stop'
+  if ($code -ne 0) { throw '새 코드를 빌드하지 못해 쓰던 앱을 그대로 두었습니다. 위 기록을 확인해 주세요.' }
+}
+
 function Start-AppServer {
   Write-Output '앱을 다시 실행하는 중입니다.'
   $logFolder = Join-Path $env:LOCALAPPDATA 'ApartmentPrice'
@@ -103,6 +120,7 @@ try {
   switch ($Action) {
     'update' {
       Update-Main
+      Build-NewApp
       Stop-AppServer
       Start-AppServer
     }

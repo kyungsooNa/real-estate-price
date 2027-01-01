@@ -16,7 +16,7 @@ interface Daily {
 }
 
 const WORKING: Record<Action, string> = {
-  update: "최신 코드를 받아 앱을 다시 켜는 중입니다. 1분 정도 연결이 끊겼다가 돌아옵니다.",
+  update: "최신 코드를 준비하는 중입니다. 그동안 앱을 계속 쓸 수 있고, 마지막에 잠깐 끊겼다가 새 화면으로 돌아옵니다.",
   stop: "앱을 끄는 중입니다.",
   collect: "서울과 이미 수집한 지역의 실거래가를 수집하고 지도 좌표를 갱신하는 중입니다. 다른 화면을 봐도 계속됩니다.",
   "collect-gyeonggi": "경기 47개 시·군·구의 실거래가를 수집하고 지도 좌표를 갱신하는 중입니다. 다른 화면을 봐도 계속됩니다.",
@@ -86,7 +86,7 @@ export function SystemPanel() {
   const appOff = lost === "app";
   const appText = appOff
     ? running === "update" ? WORKING.update : running === "stop" ? "앱을 껐습니다." : "앱과 연결이 끊겼습니다."
-    : running === "update" || running === "stop" ? WORKING[running] : task?.action === "update" && task.ok === false ? "앱을 다시 켜지 못했습니다. 아래 작업 기록을 확인해 주세요."
+    : running === "update" || running === "stop" ? WORKING[running] : task?.action === "update" && task.ok === false ? "업데이트하지 못했습니다. 아래 작업 기록을 확인해 주세요."
     : "앱이 켜져 있습니다.";
 
   return (
