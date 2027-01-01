@@ -105,6 +105,15 @@ jobs:
             git -C "$env:RUNNER_TEMP/other" -c user.name=ci -c user.email=ci@example.com commit -qam test
             git -C "$env:RUNNER_TEMP/other" push -q origin main
           }
+          # 새로 켠 앱이 출력 파이프를 물려받으므로, 관리 서버처럼 파이프가 아니라 프로세스가 끝나기를 기다린다.
+          $update = {
+            $log = "$env:RUNNER_TEMP/update.log"
+            $process = Start-Process powershell.exe -ArgumentList '-NoProfile -File scripts/system.ps1 -Action update' -NoNewWindow -PassThru -RedirectStandardOutput $log
+            $null = $process.Handle
+            if (-not $process.WaitForExit(120000)) { Get-Content $log | Out-Host; throw '업데이트가 끝나지 않습니다.' }
+            Get-Content $log | Out-Host
+            $process.ExitCode
+          }
           & $push '<h1>관심 단지</h1>' '<h1>새 관심 단지</h1>'
           $probe = Start-Job {
             while ($true) {
@@ -114,8 +123,10 @@ jobs:
             }
           }
           Start-Sleep 2
-          $took = Measure-Command { powershell.exe -NoProfile -File scripts/system.ps1 -Action update | Out-Host }
-          if ($LASTEXITCODE -ne 0) { throw '업데이트하지 못했습니다.' }
+          $started = Get-Date
+          $code = & $update
+          $took = (Get-Date) - $started
+          if ($code -ne 0) { throw '업데이트하지 못했습니다.' }
           Stop-Job $probe
           $off = @(Receive-Job $probe | Where-Object { -not $_.Ok })
           $seconds = if ($off) { ($off[-1].At - $off[0].At).TotalSeconds } else { 0 }
@@ -126,8 +137,7 @@ jobs:
 
           # 빌드하지 못하는 코드를 받으면 쓰던 앱이 그대로 켜져 있어야 한다.
           & $push 'import { WatchList } from "./watch-list";' 'import { WatchList } from "./no-such-file";'
-          powershell.exe -NoProfile -File scripts/system.ps1 -Action update | Out-Host
-          if ($LASTEXITCODE -eq 0) { throw '빌드 실패를 알리지 않았습니다.' }
+          if ((& $update) -eq 0) { throw '빌드 실패를 알리지 않았습니다.' }
           if ((Invoke-WebRequest http://127.0.0.1:3000/watch).Content -notmatch '새 관심 단지') { throw '쓰던 앱이 남아 있지 않습니다.' }
 
           powershell.exe -NoProfile -File scripts/system.ps1 -Action stop
