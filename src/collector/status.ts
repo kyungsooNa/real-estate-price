@@ -85,3 +85,22 @@ export async function listCollectedDistricts(pool: pg.Pool): Promise<string[]> {
   const { rows } = await pool.query<{ code: string }>("SELECT DISTINCT sgg_cd AS code FROM collected_months ORDER BY sgg_cd");
   return rows.map((r) => r.code);
 }
+
+/**
+ * 시군구마다 처음 수집한 달 이후의 months 중, 빠졌거나 20일 넘게 갱신하지 않은 달을 오래된 것부터 limit개까지.
+ * 계약 몇 달 뒤에 해제되거나 정정되는 거래가 있어, 지난 달도 조금씩 다시 받아야 한다.
+ */
+export async function listStaleMonths(pool: pg.Pool, months: string[], limit: number): Promise<Map<string, string[]>> {
+  const { rows } = await pool.query<{ code: string; ym: string }>(
+    `SELECT d.code, ym
+     FROM (SELECT sgg_cd AS code, min(deal_ym) AS first FROM collected_months GROUP BY 1) d
+     JOIN unnest($1::text[]) AS ym ON ym >= d.first
+     LEFT JOIN collected_months m ON m.sgg_cd = d.code AND m.deal_ym = ym
+     WHERE m.collected_at IS NULL OR m.collected_at < now() - interval '20 days'
+     ORDER BY m.collected_at NULLS FIRST, ym DESC, d.code LIMIT $2`,
+    [months, limit],
+  );
+  const stale = new Map<string, string[]>();
+  for (const { code, ym } of rows) stale.set(code, [...(stale.get(code) ?? []), ym]);
+  return stale;
+}

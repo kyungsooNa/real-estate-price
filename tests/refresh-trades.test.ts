@@ -3,7 +3,7 @@ import { refreshTrades } from "../scripts/refresh-trades";
 
 const startDb = "node --env-file-if-exists=.env scripts/start-local-db.mjs";
 const migrate = "npm run -s db:migrate";
-const collect = "npm run -s collect -- --collected --months 3";
+const collect = "npm run -s collect -- --collected --months 3 --older 100";
 const parcels = "npm run -s parcels -- --incremental";
 
 beforeEach(() => {

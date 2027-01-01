@@ -2,11 +2,14 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { collectDistricts } from "../src/collector/collect";
 import { recentMonths } from "../src/collector/months";
-import { listCollectedDistricts } from "../src/collector/status";
+import { listCollectedDistricts, listStaleMonths } from "../src/collector/status";
 import { profileTrades } from "../src/collector/profile";
 import { createPool } from "../src/db";
 import { fetchMonth } from "../src/molit/client";
 import { GYEONGGI_DISTRICTS, regionName, SEOUL_DISTRICTS } from "../src/regions";
+
+/** 화면에서 쓰는 기간 */
+const HISTORY_MONTHS = 36;
 
 const USAGE = `사용법: npm run collect -- [옵션]
   --sgg 11680      시군구 코드 (기본: 강남구)
@@ -14,6 +17,7 @@ const USAGE = `사용법: npm run collect -- [옵션]
   --gyeonggi       경기 47개 시·군·구 수집
   --collected      서울 전체와, 한 번이라도 수집한 다른 지역
   --months 3       이번 달 포함 최근 N개월 (기본: 3)
+  --older 100      --collected와 함께: 그 앞 36개월까지에서 빠졌거나 오래 갱신하지 않은 달을 N개까지 더 수집
   --month 202401   특정 계약월 하나만
   --dry-run        DB에 쓰지 않고 응답만 검증
   --allow-empty    기존 거래가 있는 월을 0건으로 교체하는 것을 허용`;
@@ -26,6 +30,7 @@ async function main() {
       gyeonggi: { type: "boolean", default: false },
       collected: { type: "boolean", default: false },
       months: { type: "string", default: "3" },
+      older: { type: "string", default: "0" },
       month: { type: "string" },
       "dry-run": { type: "boolean", default: false },
       "allow-empty": { type: "boolean", default: false },
@@ -43,6 +48,9 @@ async function main() {
   if (!/^\d{5}$/.test(sgg)) throw new Error("--sgg는 숫자 5자리여야 합니다.");
   if (!/^[1-9]\d{0,2}$/.test(values.months)) throw new Error("--months는 1~999여야 합니다.");
   if (values.month && !/^\d{4}(0[1-9]|1[0-2])$/.test(values.month)) throw new Error("--month는 YYYYMM이어야 합니다.");
+  if (!/^\d{1,4}$/.test(values.older)) throw new Error("--older는 0~9999여야 합니다.");
+  const older = Number(values.older);
+  if (older > 0 && (!collected || values.month)) throw new Error("--older는 --collected와 --months에만 함께 사용할 수 있습니다.");
   const serviceKey = process.env.DATA_GO_KR_SERVICE_KEY;
   if (!serviceKey) throw new Error("DATA_GO_KR_SERVICE_KEY가 설정되지 않았습니다.");
 
@@ -66,7 +74,10 @@ async function main() {
   const pool = createPool();
   try {
     if (collected) districts.push(...(await listCollectedDistricts(pool)).filter((code) => !districts.includes(code)));
-    const summaries = await collectDistricts(pool, districts, months, {
+    const stale = older > 0 ? await listStaleMonths(pool, recentMonths(HISTORY_MONTHS).slice(months.length), older) : null;
+    const staleCount = [...(stale?.values() ?? [])].flat().length;
+    if (staleCount > 0) console.log(`늦은 해제와 정정을 반영하려고 지난 달 ${staleCount}건(지역×달)도 다시 수집합니다.`);
+    const summaries = await collectDistricts(pool, districts, (code) => [...months, ...(stale?.get(code) ?? [])], {
       serviceKey,
       fetch: fetchPage,
       allowEmpty: values["allow-empty"],

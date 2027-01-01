@@ -1,6 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
+/** 최근 3개월과 함께 다시 받는 지난 달(지역×달)의 수. 72개 지역의 나머지 33개월을 한 달 안에 한 바퀴 돈다. */
+const OLDER_PER_RUN = 100;
+
 type Months = 3 | 36;
 /** collected: 서울 전체와 한 번이라도 수집한 다른 지역, gyeonggi: 경기 최초 적재 */
 type Target = "collected" | "gyeonggi";
@@ -26,7 +29,8 @@ export function refreshTrades(
   }
 
   console.log(`${LABELS[target]} 최근 ${months}개월 실거래를 수집합니다.`);
-  const collected = run(`npm run -s collect -- --${target} --months ${months}`);
+  const older = target === "collected" && months === 3 ? ` --older ${OLDER_PER_RUN}` : "";
+  const collected = run(`npm run -s collect -- --${target} --months ${months}${older}`);
   if (!collected) console.error("수집 실패 항목이 있습니다. 저장된 거래로 지도 좌표 갱신을 계속합니다.");
 
   console.log("지도 좌표를 갱신합니다.");

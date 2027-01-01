@@ -233,6 +233,15 @@ test("단지 상세: 같은 ㎡대의 최근 유효 계약일에 12억과 13억�
   expect(await extremes("2027-07-20")).toBeNull();
 });
 
+test("거래 내역: 보이는 내용이 모두 같은 거래의 수를 함께 준다", async () => {
+  const same = { aptSeq: "SAME", dealDay: "3", floor: "7", aptDong: "203" };
+  await save("202408", [same, same, { ...same, aptDong: "204" }, { ...same, cdealType: "O" }]);
+  const { body } = await get(trades, "area=84&limit=1", "SAME"); // 페이지를 나눠도 전체에서 센다
+  expect(body).toMatchObject({ totalCount: 4 });
+  const counts = (await get(trades, "area=84", "SAME")).body.trades.map((t: { sameCount: number }) => t.sameCount);
+  expect(counts.sort()).toEqual([1, 1, 2, 2]);
+});
+
 test("검색: 구 이름과 겹치는 말은 단지명에 있는 곳이 먼저 나온다", async () => {
   await save("202405", [{ aptSeq: "Z", aptNm: "힐스 강남", umdNm: "하하동" }]);
   try {

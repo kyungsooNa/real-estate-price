@@ -51,6 +51,8 @@ export interface TradeRow extends Deal {
   isCancelled: boolean;
   cancelledOn: string | null;
   registeredOn: string | null;
+  /** 화면에 보이는 내용이 모두 같은 거래의 수(자신 포함). 자료에 호수가 없어 별개 거래인지 알 수 없다. */
+  sameCount: number;
 }
 
 export interface Trend {
@@ -143,7 +145,9 @@ export async function listTrades(
     pool.query<{ count: number }>(`SELECT count(*)::int AS count FROM trades WHERE ${where}`, [aptSeq, area]),
     pool.query<TradeRow>(
       `SELECT ${DEAL_COLUMNS}, apt_dong AS "aptDong", dealing_type AS "dealingType", is_cancelled AS "isCancelled",
-              cancelled_on AS "cancelledOn", registered_on AS "registeredOn"
+              cancelled_on AS "cancelledOn", registered_on AS "registeredOn",
+              (count(*) OVER (PARTITION BY deal_date, area_m2, amount_manwon, floor, apt_dong, dealing_type,
+                                           is_cancelled, cancelled_on, registered_on))::int AS "sameCount"
        FROM trades WHERE ${where} ORDER BY ${NEWEST_FIRST} LIMIT $3 OFFSET $4`,
       [aptSeq, area, limit, (page - 1) * limit],
     ),

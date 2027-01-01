@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { collectDistricts, collectMonths } from "../src/collector/collect";
-import { getCollectionStatus, listCollectedDistricts, needsCheck, summarizeStatus, type MonthStatus } from "../src/collector/status";
+import { getCollectionStatus, listCollectedDistricts, listStaleMonths, needsCheck, summarizeStatus, type MonthStatus } from "../src/collector/status";
 import type { RawItem } from "../src/molit/parse";
 import { createTestDb } from "./db";
 import { fakeApi, gatewayErrorXml, item } from "./helpers";
@@ -85,6 +85,27 @@ test("수집 현황: 거래가 0건인 달이 석 달 이상인 지역만 확인
   ]);
   expect(first).toMatchObject({ sggCd: "41597", emptyMonths: ["202603", "202602", "202601"] });
   expect([needsCheck(first!), needsCheck(second!)]).toEqual([true, false]);
+});
+
+test("지난 달 갱신: 빠진 달을 먼저, 그다음 오래 갱신하지 않은 달을 고르고 첫 수집 이전은 건드리지 않는다", async () => {
+  await pool.query(`INSERT INTO collected_months VALUES
+    ('11680', '202401', 1, 0, now() - interval '40 days'), ('11680', '202403', 1, 0, now() - interval '30 days'),
+    ('11680', '202404', 1, 0, now() - interval '5 days'), ('41135', '202403', 1, 0, now() - interval '50 days')`);
+  const months = ["202404", "202403", "202402", "202401", "202312"];
+  expect([...await listStaleMonths(pool, months, 10)]).toEqual([
+    ["41135", ["202404", "202403"]], ["11680", ["202402", "202401", "202403"]],
+  ]);
+  expect([...await listStaleMonths(pool, months, 3)]).toEqual([["41135", ["202404", "202403"]], ["11680", ["202402"]]]);
+});
+
+test("지역마다 다른 달을 수집하고, 늦게 해제된 지난 거래를 반영한다", async () => {
+  await collect({ "202401": [item()] });
+  const summaries = await collectDistricts(pool, ["11680"], (code) => (code === "11680" ? ["202402", "202401"] : []), {
+    serviceKey: "k", retryDelays: [],
+    fetch: fakeApi({ "202401": [item({ cdealType: "O", cdealDay: "24.06.01" })], "202402": [item({ dealMonth: "2" })] }),
+  });
+  expect(summaries.get("11680")!.succeeded).toEqual(["202402", "202401"]);
+  expect((await pool.query("SELECT deal_ym FROM active_trades")).rows).toEqual([{ deal_ym: "202402" }]);
 });
 
 test("같은 월을 다시 수집해도 건수가 유지되고, 내용이 같은 거래도 보존된다", async () => {

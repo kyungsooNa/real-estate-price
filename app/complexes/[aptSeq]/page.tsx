@@ -243,6 +243,11 @@ export default async function ComplexPage({ params, searchParams }: Props) {
           {history.trades.some((t) => t.registeredOn || t.aptDong) && (
             <p className="muted">등기일과 동은 소유권 이전등기를 마친 거래에만 제공됩니다.</p>
           )}
+          {history.trades.some((t) => t.sameCount > 1) && (
+            <p className="muted">
+              <strong>같은 내용</strong>은 계약일·금액·층 등이 모두 같은 거래입니다. 자료에 호수가 없어 서로 다른 집인지 중복 신고인지 알 수 없으며, 집계에는 모두 넣습니다.
+            </p>
+          )}
           <table className="trades">
             <thead>
               <tr><th>계약일</th><th>금액</th><th>층</th><th>거래 유형</th></tr>
@@ -266,6 +271,7 @@ export default async function ComplexPage({ params, searchParams }: Props) {
                     {(mixed || t.aptDong) && (
                       <span className="muted sub">{[mixed && `${t.areaM2}㎡`, t.aptDong && formatDong(t.aptDong)].filter(Boolean).join(" · ")}</span>
                     )}
+                    {t.sameCount > 1 && <span className="muted sub">같은 내용 {t.sameCount}건</span>}
                   </td>
                   <td>{t.floor ?? "–"}</td>
                   <td>{t.dealingType ?? "–"}</td>

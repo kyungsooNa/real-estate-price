@@ -24,7 +24,7 @@ export async function collectMonths(
 export async function collectDistricts(
   pool: pg.Pool,
   districts: string[],
-  months: string[],
+  monthsOf: string[] | ((sggCd: string) => string[]),
   options: CollectOptions,
 ): Promise<Map<string, CollectSummary>> {
   const log = options.log ?? (() => {});
@@ -42,6 +42,7 @@ export async function collectDistricts(
     for (const sggCd of districts) {
       const summary: CollectSummary = { succeeded: [], failed: [], skipped: [] };
       summaries.set(sggCd, summary);
+      const months = typeof monthsOf === "function" ? monthsOf(sggCd) : monthsOf;
       if (apiFailed) {
         summary.skipped = [...months];
         continue;

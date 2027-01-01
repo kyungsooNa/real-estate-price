@@ -112,7 +112,7 @@ export function SystemPanel() {
 
       <section className="card" aria-labelledby="collect-title">
         <h2 id="collect-title">실거래가 수집</h2>
-        <p className="muted">최근 3개월 수집은 서울 전체와 이미 수집한 다른 지역을 함께 갱신합니다.</p>
+        <p className="muted">최근 3개월 수집은 서울 전체와 이미 수집한 다른 지역을 함께 갱신하고, 늦게 해제되거나 정정된 거래를 반영하려고 지난 달도 조금씩 다시 받습니다.</p>
         <p role="status">
           {running === "collect" || running === "collect-gyeonggi" ? WORKING[running]
             : status?.lastCollection && `마지막 수동 수집 ${status.lastCollection.ok ? "완료" : "실패"} · ${at(status.lastCollection.finishedAt)}`}
