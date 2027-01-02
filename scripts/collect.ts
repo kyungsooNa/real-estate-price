@@ -1,21 +1,18 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { collectDistricts } from "../src/collector/collect";
-import { recentMonths } from "../src/collector/months";
+import { HISTORY_MONTHS, recentMonths } from "../src/collector/months";
 import { listCollectedDistricts, listStaleMonths } from "../src/collector/status";
 import { profileTrades } from "../src/collector/profile";
 import { createPool } from "../src/db";
 import { fetchMonth } from "../src/molit/client";
 import { GYEONGGI_DISTRICTS, regionName, SEOUL_DISTRICTS } from "../src/regions";
 
-/** 화면에서 쓰는 기간 */
-const HISTORY_MONTHS = 36;
-
 const USAGE = `사용법: npm run collect -- [옵션]
   --sgg 11680      시군구 코드 (기본: 강남구)
   --seoul          서울 25개 구 수집 (지역 옵션은 하나만 사용)
   --gyeonggi       경기 47개 시·군·구 수집
-  --collected      서울 전체와, 한 번이라도 수집한 다른 지역
+  --collected      서울 전체와, 한 번이라도 수집한 다른 지역 (경기는 한 곳이라도 수집했으면 전체)
   --months 3       이번 달 포함 최근 N개월 (기본: 3)
   --older 100      --collected와 함께: 그 앞 36개월까지에서 빠졌거나 오래 갱신하지 않은 달을 N개까지 더 수집
   --month 202401   특정 계약월 하나만
@@ -74,9 +71,9 @@ async function main() {
   const pool = createPool();
   try {
     if (collected) districts.push(...(await listCollectedDistricts(pool)).filter((code) => !districts.includes(code)));
-    const stale = older > 0 ? await listStaleMonths(pool, recentMonths(HISTORY_MONTHS).slice(months.length), older) : null;
+    const stale = older > 0 ? await listStaleMonths(pool, districts, recentMonths(HISTORY_MONTHS).slice(months.length), older) : null;
     const staleCount = [...(stale?.values() ?? [])].flat().length;
-    if (staleCount > 0) console.log(`늦은 해제와 정정을 반영하려고 지난 달 ${staleCount}건(지역×달)도 다시 수집합니다.`);
+    if (staleCount > 0) console.log(`빠진 달을 채우고 늦은 해제와 정정을 반영하려고 지난 달 ${staleCount}건(지역×달)도 수집합니다.`);
     const summaries = await collectDistricts(pool, districts, (code) => [...months, ...(stale?.get(code) ?? [])], {
       serviceKey,
       fetch: fetchPage,

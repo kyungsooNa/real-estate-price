@@ -2,6 +2,7 @@ import type pg from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { collectDistricts, collectMonths } from "../src/collector/collect";
 import { getCollectionStatus, listCollectedDistricts, listStaleMonths, needsCheck, summarizeStatus, type MonthStatus } from "../src/collector/status";
+import { HISTORY_MONTHS, recentMonths } from "../src/collector/months";
 import type { RawItem } from "../src/molit/parse";
 import { createTestDb } from "./db";
 import { fakeApi, gatewayErrorXml, item } from "./helpers";
@@ -67,10 +68,10 @@ test("수집 현황 요약: 구별로 기간·빠진 달·실패한 달을 모�
     ok("11380", "202511", 1), ok("11380", "202601", 2), // 202512가 비고, 다른 구보다 한 달 늦다
     never("11650", "202602"),
     failed(ok("11680", "202602", 4)), // 전에 성공한 달을 다시 받다가 실패
-  ])).toEqual([
+  ], new Date("2028-10-15"))).toEqual([
     { sggCd: "11380", from: "202511", to: "202601", collectedMonths: 2, tradeCount: 20, missingMonths: ["202602", "202512"], failedMonths: [], emptyMonths: [], lastSuccessAt: at(2) },
-    { sggCd: "11650", from: null, to: null, collectedMonths: 0, tradeCount: 0, missingMonths: [], failedMonths: ["202602"], emptyMonths: [], lastSuccessAt: null },
-    { sggCd: "11680", from: "202602", to: "202602", collectedMonths: 1, tradeCount: 10, missingMonths: [], failedMonths: ["202602"], emptyMonths: [], lastSuccessAt: at(4) },
+    { sggCd: "11650", from: null, to: null, collectedMonths: 0, tradeCount: 0, missingMonths: ["202602", "202601", "202512", "202511"], failedMonths: ["202602"], emptyMonths: [], lastSuccessAt: null },
+    { sggCd: "11680", from: "202602", to: "202602", collectedMonths: 1, tradeCount: 10, missingMonths: ["202601", "202512", "202511"], failedMonths: ["202602"], emptyMonths: [], lastSuccessAt: at(4) },
     { sggCd: "11110", from: "202511", to: "202602", collectedMonths: 4, tradeCount: 40, missingMonths: [], failedMonths: [], emptyMonths: [], lastSuccessAt: at(5) },
   ]);
   expect(summarizeStatus([])).toEqual([]);
@@ -79,23 +80,53 @@ test("수집 현황 요약: 구별로 기간·빠진 달·실패한 달을 모�
 test("수집 현황: 거래가 0건인 달이 석 달 이상인 지역만 확인이 필요하다", () => {
   const month = (sggCd: string, dealYm: string, tradeCount: number): MonthStatus =>
     ({ sggCd, dealYm, tradeCount, cancelledCount: 0, lastSuccessAt: new Date(), latestResult: "success", finishedAt: new Date() });
-  const [first, second] = summarizeStatus([
+  const regions = summarizeStatus([
     month("41570", "202601", 0), month("41570", "202602", 0), month("41570", "202603", 9), month("41570", "202604", 9),
     month("41597", "202601", 0), month("41597", "202602", 0), month("41597", "202603", 0), month("41597", "202604", 9),
-  ]);
+  ], new Date("2028-12-15"));
+  const [first, second] = ["41597", "41570"].map((code) => regions.find((r) => r.sggCd === code));
   expect(first).toMatchObject({ sggCd: "41597", emptyMonths: ["202603", "202602", "202601"] });
   expect([needsCheck(first!), needsCheck(second!)]).toEqual([true, false]);
 });
 
-test("지난 달 갱신: 빠진 달을 먼저, 그다음 오래 갱신하지 않은 달을 고르고 첫 수집 이전은 건드리지 않는다", async () => {
+test("지난 달 갱신: 빠진 달을 첫 수집 이전까지 먼저, 그다음 오래 갱신하지 않은 달을 고른다", async () => {
   await pool.query(`INSERT INTO collected_months VALUES
     ('11680', '202401', 1, 0, now() - interval '40 days'), ('11680', '202403', 1, 0, now() - interval '30 days'),
     ('11680', '202404', 1, 0, now() - interval '5 days'), ('41135', '202403', 1, 0, now() - interval '50 days')`);
-  const months = ["202404", "202403", "202402", "202401", "202312"];
-  expect([...await listStaleMonths(pool, months, 10)]).toEqual([
-    ["41135", ["202404", "202403"]], ["11680", ["202402", "202401", "202403"]],
+  const months = ["202404", "202403", "202402", "202401"];
+  const stale = async (limit: number) => [...await listStaleMonths(pool, ["11680", "41135"], months, limit)];
+  expect(await stale(10)).toEqual([
+    ["41135", ["202404", "202402", "202401", "202403"]], ["11680", ["202402", "202401", "202403"]],
   ]);
-  expect([...await listStaleMonths(pool, months, 3)]).toEqual([["41135", ["202404", "202403"]], ["11680", ["202402"]]]);
+  expect(await stale(2)).toEqual([["41135", ["202404"]], ["11680", ["202402"]]]);
+
+  // 방금 실패한 빠진 달은 사흘 동안 다른 달에 자리를 내준다
+  await pool.query(`INSERT INTO collection_runs (sgg_cd, deal_ym, status, started_at, finished_at) VALUES
+    ('41135', '202404', 'failed', now(), now() - interval '1 day'), ('41135', '202402', 'failed', now(), now() - interval '4 days')`);
+  expect(await stale(2)).toEqual([["11680", ["202402"]], ["41135", ["202402"]]]);
+});
+
+test("경기 최초 수집이 중간에 끊기면 못 받은 달과 시작도 못 한 지역을 빠진 것으로 보고, 다음 수집에서 채운다", async () => {
+  const now = new Date("2024-06-15T00:00:00Z");
+  const months = recentMonths(HISTORY_MONTHS, now);
+  let requests = 0;
+  const options = { serviceKey: "k", retryDelays: [] };
+  await collectDistricts(pool, ["41111", "41113", "41115"], months, {
+    ...options, fetch: fakeApi({}, () => (++requests > 46 ? new Response(gatewayErrorXml("22", "LIMIT")) : undefined)),
+  });
+
+  const regions = summarizeStatus(await getCollectionStatus(pool), now);
+  const missing = (code: string) => regions.find((r) => r.sggCd === code)!.missingMonths.length;
+  expect(regions).toHaveLength(47);
+  expect([missing("41111"), missing("41113"), missing("41115"), missing("41830")]).toEqual([0, 26, 36, 36]);
+
+  const districts = await listCollectedDistricts(pool);
+  expect(districts).toHaveLength(47);
+  await pool.query("UPDATE collection_runs SET finished_at = now() - interval '4 days'");
+  const stale = await listStaleMonths(pool, districts, months, 9999);
+  expect([...stale.values()].flat()).toHaveLength(26 + 45 * 36);
+  await collectDistricts(pool, districts, (code) => stale.get(code) ?? [], { ...options, fetch: fakeApi({}) });
+  expect(summarizeStatus(await getCollectionStatus(pool), now).every((r) => r.missingMonths.length === 0)).toBe(true);
 });
 
 test("지역마다 다른 달을 수집하고, 늦게 해제된 지난 거래를 반영한다", async () => {

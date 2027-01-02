@@ -34,12 +34,15 @@ export default async function StatusPage({ searchParams }: { searchParams: Promi
     );
   }
   if (selected) {
+    const selectedRows = rows.filter((r) => r.sggCd === selected.sggCd);
     return (
       <main>
         {regions.length > 1 && <p style={{ marginBottom: 12 }}><Link href="/status">← 전체 지역</Link></p>}
         <h1>{regionName(selected.sggCd)} 수집 현황</h1>
         <Problems region={selected} />
-        <MonthTable rows={rows.filter((r) => r.sggCd === selected.sggCd)} />
+        {selectedRows.length > 0
+          ? <MonthTable rows={selectedRows} />
+          : <p>아직 수집하지 않은 지역입니다. 매일 자동 수집이나 최근 3개월 수집을 할 때마다 빠진 달을 조금씩 채웁니다.</p>}
       </main>
     );
   }
