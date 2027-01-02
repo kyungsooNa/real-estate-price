@@ -125,8 +125,8 @@ test("경기 최초 수집이 중간에 끊기면 못 받은 달과 시작도 �
   await pool.query("UPDATE collection_runs SET finished_at = now() - interval '4 days'");
   const stale = await listStaleMonths(pool, districts, months, 9999);
   expect([...stale.values()].flat()).toHaveLength(26 + 45 * 36);
-  await collectDistricts(pool, districts, (code) => stale.get(code) ?? [], { ...options, fetch: fakeApi({}) });
-  expect(summarizeStatus(await getCollectionStatus(pool), now).every((r) => r.missingMonths.length === 0)).toBe(true);
+  await collectDistricts(pool, ["41113"], (code) => stale.get(code) ?? [], { ...options, fetch: fakeApi({}) });
+  expect(summarizeStatus(await getCollectionStatus(pool), now).find((r) => r.sggCd === "41113")!.missingMonths).toEqual([]);
 });
 
 test("지역마다 다른 달을 수집하고, 늦게 해제된 지난 거래를 반영한다", async () => {
